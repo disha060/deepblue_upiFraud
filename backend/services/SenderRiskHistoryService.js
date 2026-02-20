@@ -113,21 +113,25 @@ class SenderRiskHistoryService {
    */
   async getGraphRiskLevel(senderVPA) {
     try {
-      if (!GraphDetectionService || !GraphDetectionService.analyzeTransactionRisk) {
+      if (!GraphDetectionService || !GraphDetectionService.calculateGraphRiskScore) {
         return { riskLevel: 'UNKNOWN', riskScore: 0 };
       }
       
-      const graphAnalysis = await GraphDetectionService.analyzeTransactionRisk({
-        payeeUpiId: senderVPA,
-        recipientVPA: senderVPA
+      const graphAnalysis = await GraphDetectionService.calculateGraphRiskScore({
+        recipientVPA: senderVPA,
+        userId: null, // Not available in this context
+        deviceId: null // Not available in this context
       });
       
+      const riskScore = graphAnalysis.graphScore || 0;
+      const riskLevel = this.getRiskLevelFromScore(riskScore);
+
       return {
-        riskLevel: graphAnalysis.riskLevel || 'UNKNOWN',
-        riskScore: graphAnalysis.riskScore || 0,
-        muleAccount: graphAnalysis.muleAccount || null,
-        fraudRing: graphAnalysis.fraudRing || null,
-        sharedDevice: graphAnalysis.sharedDevice || null
+        riskLevel: riskLevel,
+        riskScore: riskScore,
+        muleAccount: graphAnalysis.details?.muleAccount?.isMuleAccount || false,
+        fraudRing: graphAnalysis.details?.fraudRing?.isInFraudRing || false,
+        sharedDevice: graphAnalysis.details?.sharedDevice?.isSharedDevice || false
       };
     } catch (error) {
       console.error('SenderRiskHistoryService: Error getting graph risk:', error.message);

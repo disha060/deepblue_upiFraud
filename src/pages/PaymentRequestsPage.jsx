@@ -377,6 +377,26 @@ const PaymentRequestsPage = () => {
                         </div>
                       </div>
                     )}
+
+                    {request.senderRiskProfile && (
+                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <h4 className="text-sm font-semibold text-blue-800 mb-2">Sender Risk Profile</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+                          <div>
+                            <p className="text-gray-600">Previous flagged requests</p>
+                            <p className="font-bold text-gray-900">{request.senderRiskProfile.riskProfile.flaggedRequests}</p>
+                          </div>
+                          <div>
+                            <p className="text-gray-600">Connected to suspicious devices</p>
+                            <p className="font-bold text-gray-900">{request.senderRiskProfile.details.connectedDevices.isShared ? 'Yes' : 'No'}</p>
+                          </div>
+                          <div>
+                            <p className="text-gray-600">Graph risk level</p>
+                            <p className="font-bold text-gray-900">{request.senderRiskProfile.riskProfile.graphRisk.riskLevel}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {request.status === 'pending' && (

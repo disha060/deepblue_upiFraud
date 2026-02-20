@@ -5,6 +5,8 @@ const PaymentRequest = require('../models/PaymentRequest');
 const RiskScoringEngine = require('../services/RiskScoringEngine');
 const BusinessVerificationService = require('../services/BusinessVerificationService');
 const SuspiciousBusinessMonitor = require('../services/SuspiciousBusinessMonitor');
+const SenderRiskHistoryService = require('../services/SenderRiskHistoryService');
+const RateLimitService = require('../services/RateLimitService');
 const speakeasy = require('speakeasy');
 const crypto = require('crypto');
 
@@ -38,10 +40,20 @@ router.get('/', protect, async (req, res) => {
       .sort({ requestedAt: -1 })
       .limit(100); // Limit to 100 most recent
 
+    const requestsWithRiskProfile = await Promise.all(
+      paymentRequests.map(async (request) => {
+        const riskProfile = await SenderRiskHistoryService.getSenderRiskProfile(request.senderVPA);
+        return {
+          ...request.toObject(),
+          senderRiskProfile: riskProfile,
+        };
+      })
+    );
+
     res.json({
       success: true,
-      count: paymentRequests.length,
-      requests: paymentRequests
+      count: requestsWithRiskProfile.length,
+      requests: requestsWithRiskProfile
     });
   } catch (error) {
     console.error('Error fetching payment requests:', error);
@@ -96,6 +108,28 @@ router.post('/', async (req, res) => {
       });
     }
 
+    // --- RATE LIMITING START ---
+    const senderRateLimit = await RateLimitService.checkSenderRateLimit(senderVPA);
+    if (!senderRateLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        message: 'Too many payment requests from this sender. Please try again later.',
+        limitType: 'SENDER_HOURLY',
+        retryAfter: senderRateLimit.resetIn
+      });
+    }
+
+    const recipientRateLimit = await RateLimitService.checkRecipientRateLimit(recipientVPA);
+    if (!recipientRateLimit.allowed) {
+        return res.status(429).json({
+            success: false,
+            message: 'This recipient is receiving too many requests. Please try again later.',
+            limitType: 'RECIPIENT_HOURLY',
+            retryAfter: recipientRateLimit.resetIn
+        });
+    }
+    // --- RATE LIMITING END ---
+
     // Find the user by their VPA
     const User = require('../models/User'); // Dynamically import to avoid circular dependency
     const user = await User.findOne({ 
@@ -115,6 +149,18 @@ router.post('/', async (req, res) => {
 
     // Analyze the payment request for potential fraud
     const fraudAnalysis = await analyzePaymentRequest(senderVPA, amount, description);
+
+    // --- HIGH-RISK RATE LIMITING START ---
+    const highRiskRateLimit = await RateLimitService.checkHighRiskRateLimit(senderVPA, fraudAnalysis.riskLevel);
+    if (!highRiskRateLimit.allowed) {
+        return res.status(429).json({
+            success: false,
+            message: 'Too many high-risk requests from this sender today. Please try again tomorrow.',
+            limitType: 'SENDER_DAILY_HIGH_RISK',
+            retryAfter: highRiskRateLimit.resetIn
+        });
+    }
+    // --- HIGH-RISK RATE LIMITING END ---
 
     // Create a unique request ID
     const requestId = `REQ-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
