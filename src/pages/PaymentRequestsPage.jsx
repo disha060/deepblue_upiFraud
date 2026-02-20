@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Shield, Clock, CheckCircle, XCircle, AlertTriangle, RotateCcw, Check, X, Lock, Eye, EyeOff } from 'lucide-react';
+import { Shield, Clock, CheckCircle, XCircle, AlertTriangle, RotateCcw, Check, X, Lock, Eye, EyeOff, Send } from 'lucide-react';
 
 const PaymentRequestsPage = () => {
   const [requests, setRequests] = useState([]);
@@ -14,6 +15,7 @@ const PaymentRequestsPage = () => {
   const [processing, setProcessing] = useState(false);
   const [processError, setProcessError] = useState(null);
   const { token } = useAuth();
+  const navigate = useNavigate();
 
   // Fetch all payment requests
   const fetchPaymentRequests = async () => {
@@ -189,14 +191,23 @@ const PaymentRequestsPage = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-6xl mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 flex items-center">
-            <Clock className="mr-3 text-blue-600" size={32} />
-            Payment Requests
-          </h1>
-          <p className="text-gray-600 mt-2">
-            Manage incoming payment requests to your UPI ID
-          </p>
+        <div className="flex justify-between items-start mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 flex items-center">
+              <Clock className="mr-3 text-blue-600" size={32} />
+              Payment Requests
+            </h1>
+            <p className="text-gray-600 mt-2">
+              Manage incoming payment requests to your UPI ID
+            </p>
+          </div>
+          <button
+            onClick={() => navigate('/send-payment-request')}
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
+          >
+            <Send size={18} />
+            Send Request
+          </button>
         </div>
 
         {/* Filters */}

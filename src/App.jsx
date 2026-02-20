@@ -19,6 +19,7 @@ import FraudAnalytics from "./pages/FraudAnalytics";
 import TransactionHistory from "./pages/TransactionHistory";
 import SafetyCircle from "./pages/SafetyCircle";
 import PaymentRequestsPage from "./pages/PaymentRequestsPage";
+import SendPaymentRequestPage from "./pages/SendPaymentRequestPage";
 
 // Auth pages
 import LoginPage from "./pages/auth/LoginPage";
@@ -215,6 +216,15 @@ function App() {
               element={
                 <ProtectedRoute>
                   <PaymentRequestsPage />
+                </ProtectedRoute>
+              }
+            />
+            
+            <Route
+              path="/send-payment-request"
+              element={
+                <ProtectedRoute>
+                  <SendPaymentRequestPage />
                 </ProtectedRoute>
               }
             />

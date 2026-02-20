@@ -4,7 +4,6 @@ import FilterPill from "../components/FilterPill";
 import StatCard from "../components/StatCard";
 import RecentFraudItem from "../components/RecentFraudItem";
 import FraudHeatmap from "../components/FraudHeatmap";
-import FraudForecastWidget from "../components/FraudForecastWidget";
 
 export default function FraudAnalytics() {
   const { t } = useTranslation();
@@ -123,8 +122,7 @@ export default function FraudAnalytics() {
             </div>
           </div>
 
-          {/* Fraud Forecast Widget */}
-          <FraudForecastWidget />
+          
 
           {/* Stats */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
