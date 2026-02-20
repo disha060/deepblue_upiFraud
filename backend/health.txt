@@ -1,0 +1,1 @@
+{"success":true,"message":"UPI Fraud Detection Backend API is running!","timestamp":"2026-02-20T20:15:13.202Z"}

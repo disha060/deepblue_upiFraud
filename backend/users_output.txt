@@ -1,0 +1,244 @@
+[
+  {
+    "_id": "696dcde5bde0a0a3cc2c0de1",
+    "username": "taniya",
+    "email": "taniya@gmail.com",
+    "password": "$2a$12$rxUCtLpywYalWE5ltnER7O3oEuW2MC4RP4tS0/DXTuIAgse8mFIpS",
+    "role": "user",
+    "isActive": true,
+    "knownDevices": [],
+    "transactions": [],
+    "createdAt": "2026-01-19T06:23:33.560Z",
+    "updatedAt": "2026-01-19T06:25:00.519Z",
+    "__v": 0,
+    "lastLogin": "2026-01-19T06:25:00.518Z"
+  },
+  {
+    "_id": "696f93bb0ef7713d4c23ebab",
+    "username": "vaishnavi",
+    "email": "2005vaishnavikumbhar@gmail.com",
+    "password": "$2a$12$XNGUdhDrXmcrW0zg4Chlbefzqkg1UqqQ/2BNs5Qs7u/PBXq1wYyb.",
+    "role": "user",
+    "isActive": true,
+    "knownDevices": [],
+    "phoneNumber": "9372075790",
+    "transactions": [],
+    "createdAt": "2026-01-20T14:39:55.384Z",
+    "updatedAt": "2026-01-20T15:39:50.015Z",
+    "__v": 0,
+    "lastLogin": "2026-01-20T15:39:50.010Z"
+  },
+  {
+    "_id": "6970b7aca647752c845b95de",
+    "username": "vaishnavi kumbhar",
+    "email": "1974sanjaykumbhar@gmail.com",
+    "password": "$2a$12$.COokcI9kCSSch6JhLnSLOInaA52TvmOVDAfH/kZfmt/hSP/WfK3S",
+    "role": "user",
+    "isActive": true,
+    "knownDevices": [
+      "device-1771575465111-urt1nz1xy"
+    ],
+    "phoneNumber": "9372075790",
+    "transactions": [],
+    "createdAt": "2026-01-21T11:25:32.780Z",
+    "updatedAt": "2026-02-20T19:41:07.132Z",
+    "__v": 2,
+    "lastLogin": "2026-02-20T19:41:07.131Z",
+    "adaptiveWeights": {
+      "AMOUNT_ANOMALY": 25,
+      "BLACKLIST_HIT": 100,
+      "DEVICE_FINGERPRINT": 15,
+      "LOCATION_ANOMALY": 10,
+      "NEW_PAYEE": 20,
+      "TIME_PATTERN": 15,
+      "VELOCITY_CHECK": 10,
+      "WHITELIST_HIT": -100
+    },
+    "blockedVPAs": [],
+    "circleFraudReports": [],
+    "devices": [
+      {
+        "deviceId": "device-1771575465111-urt1nz1xy",
+        "name": "Windows PC",
+        "type": "laptop",
+        "os": "Windows 10.0",
+        "browser": "Chrome",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+        "ipAddress": "::1",
+        "location": {
+          "country": "India"
+        },
+        "lastActive": "2026-02-20T19:41:07.130Z",
+        "loginDate": "2026-02-20T18:14:57.110Z",
+        "_id": "6998a4a10810e490b2493a59"
+      }
+    ],
+    "languagePreference": "en",
+    "learningStats": {
+      "falseNegativeCount": 0,
+      "falsePositiveCount": 0,
+      "learningConfidence": 0,
+      "totalFeedbackCount": 0
+    },
+    "privacySettings": {
+      "aiDetection": true,
+      "anonymousSharing": true,
+      "behaviorLearning": false
+    },
+    "trustedCircle": [],
+    "twoFactorEnabled": false
+  },
+  {
+    "_id": "6970c6fafe071074d7633087",
+    "username": "admin",
+    "email": "admin@upifraud.com",
+    "password": "$2a$12$sU.Apsn1cHn7NHC8KRvPg.ac3vt9KZaMmwfCNRXE3l1t6K.l5k0Qy",
+    "role": "admin",
+    "isActive": true,
+    "profile": {
+      "firstName": "System",
+      "lastName": "Administrator"
+    },
+    "knownDevices": [],
+    "transactions": [],
+    "createdAt": "2026-01-21T12:30:50.581Z",
+    "updatedAt": "2026-01-21T12:30:50.581Z",
+    "__v": 0
+  },
+  {
+    "_id": "6998a956d99c78765998c8f3",
+    "username": "vaishnavi_kumbhar",
+    "email": "2023.vaishnavi.kumbhar@ves.ac.in",
+    "password": "$2a$12$ANgIBPXtB8IaLMc22qPFTuhElTZxs7tKat14j1fMrrkncFjNKQtQG",
+    "role": "admin",
+    "isActive": true,
+    "profile": {
+      "firstName": "Vaishnavi",
+      "lastName": "Kumbhar"
+    },
+    "languagePreference": "en",
+    "knownDevices": [],
+    "trustedCircle": [],
+    "circleFraudReports": [],
+    "phoneNumber": "9876543210",
+    "privacySettings": {
+      "anonymousSharing": true,
+      "aiDetection": true,
+      "behaviorLearning": false
+    },
+    "adaptiveWeights": {
+      "AMOUNT_ANOMALY": 25,
+      "TIME_PATTERN": 15,
+      "NEW_PAYEE": 20,
+      "DEVICE_FINGERPRINT": 15,
+      "LOCATION_ANOMALY": 10,
+      "VELOCITY_CHECK": 10,
+      "BLACKLIST_HIT": 100,
+      "WHITELIST_HIT": -100
+    },
+    "learningStats": {
+      "totalFeedbackCount": 0,
+      "falsePositiveCount": 0,
+      "falseNegativeCount": 0,
+      "learningConfidence": 0
+    },
+    "dailyTransactionLimit": null,
+    "lastLogoutAll": null,
+    "twoFactorSecret": null,
+    "twoFactorEnabled": false,
+    "backupCodes": [],
+    "devices": [
+      {
+        "deviceId": "device-1771575465111-urt1nz1xy",
+        "name": "Windows PC",
+        "type": "laptop",
+        "os": "Windows 10.0",
+        "browser": "Chrome",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+        "ipAddress": "::1",
+        "location": {
+          "country": "India"
+        },
+        "lastActive": "2026-02-20T19:27:41.809Z",
+        "loginDate": "2026-02-20T18:35:21.771Z",
+        "_id": "6998a969bb27649c6b7ff2a4"
+      }
+    ],
+    "transactions": [],
+    "blockedVPAs": [],
+    "createdAt": "2026-02-20T18:35:02.052Z",
+    "updatedAt": "2026-02-20T19:27:41.810Z",
+    "__v": 1,
+    "lastLogin": "2026-02-20T19:27:41.809Z"
+  },
+  {
+    "_id": "6998aaa625f882ab14dcf1c0",
+    "username": "disha_kulkarni",
+    "email": "2023.disha.kulkarni@ves.ac.in",
+    "password": "$2a$12$PbRVslCwnFVCh./cfH5yquEuvrNHCj3/Tt0kL0bLIH.EeXrgU3kme",
+    "role": "user",
+    "isActive": true,
+    "profile": {
+      "firstName": "Disha",
+      "lastName": "Kulkarni",
+      "upiId": "disha@bank"
+    },
+    "languagePreference": "en",
+    "knownDevices": [
+      "device-1771575465111-urt1nz1xy"
+    ],
+    "trustedCircle": [],
+    "circleFraudReports": [],
+    "phoneNumber": "9876543211",
+    "privacySettings": {
+      "anonymousSharing": true,
+      "aiDetection": true,
+      "behaviorLearning": false
+    },
+    "adaptiveWeights": {
+      "AMOUNT_ANOMALY": 25,
+      "TIME_PATTERN": 15,
+      "NEW_PAYEE": 20,
+      "DEVICE_FINGERPRINT": 15,
+      "LOCATION_ANOMALY": 10,
+      "VELOCITY_CHECK": 10,
+      "BLACKLIST_HIT": 100,
+      "WHITELIST_HIT": -100
+    },
+    "learningStats": {
+      "totalFeedbackCount": 0,
+      "falsePositiveCount": 0,
+      "falseNegativeCount": 0,
+      "learningConfidence": 0
+    },
+    "dailyTransactionLimit": null,
+    "lastLogoutAll": null,
+    "twoFactorSecret": null,
+    "twoFactorEnabled": false,
+    "backupCodes": [],
+    "devices": [
+      {
+        "deviceId": "device-1771575465111-urt1nz1xy",
+        "name": "Windows PC",
+        "type": "laptop",
+        "os": "Windows 10.0",
+        "browser": "Chrome",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+        "ipAddress": "::1",
+        "location": {
+          "country": "India"
+        },
+        "lastActive": "2026-02-20T19:42:50.086Z",
+        "loginDate": "2026-02-20T18:42:12.252Z",
+        "_id": "6998ab04bb27649c6b7ff316"
+      }
+    ],
+    "transactions": [],
+    "blockedVPAs": [],
+    "createdAt": "2026-02-20T18:40:38.359Z",
+    "updatedAt": "2026-02-20T19:42:50.087Z",
+    "__v": 2,
+    "lastLogin": "2026-02-20T19:42:50.086Z",
+    "upiId": "disha@bank"
+  }
+]

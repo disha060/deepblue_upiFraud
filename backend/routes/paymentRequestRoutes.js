@@ -5,6 +5,8 @@ const PaymentRequest = require('../models/PaymentRequest');
 const RiskScoringEngine = require('../services/RiskScoringEngine');
 const BusinessVerificationService = require('../services/BusinessVerificationService');
 const SuspiciousBusinessMonitor = require('../services/SuspiciousBusinessMonitor');
+const speakeasy = require('speakeasy');
+const crypto = require('crypto');
 
 // GET /api/payment-requests
 // Get payment requests for the authenticated user with optional filtering
@@ -185,6 +187,16 @@ router.put('/:id/respond', protect, async (req, res) => {
       });
     }
 
+    // Check if the payment request has expired
+    if (paymentRequest.expiresAt < new Date()) {
+      paymentRequest.status = 'expired';
+      await paymentRequest.save();
+      return res.status(410).json({
+        success: false,
+        message: 'Payment request has expired'
+      });
+    }
+
     // Update the request status
     paymentRequest.status = action === 'accept' ? 'accepted' : 'rejected';
     paymentRequest.respondedAt = new Date();
@@ -207,11 +219,11 @@ router.put('/:id/respond', protect, async (req, res) => {
 });
 
 // POST /api/payment-requests/:id/process-payment
-// Process an accepted payment request with password verification
+// Process an accepted payment request with password verification and 2FA for high-risk transactions
 router.post('/:id/process-payment', protect, async (req, res) => {
   try {
     const { id } = req.params;
-    const { password } = req.body;
+    const { password, twoFactorCode } = req.body;
 
     if (!password || typeof password !== 'string' || password.trim() === '') {
       return res.status(400).json({
@@ -238,7 +250,7 @@ router.post('/:id/process-payment', protect, async (req, res) => {
 
     // Verify user password (need to explicitly select password field)
     const User = require('../models/User');
-    const user = await User.findById(userId).select('+password');
+    const user = await User.findById(userId).select('+password +twoFactorSecret');
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -260,6 +272,26 @@ router.post('/:id/process-payment', protect, async (req, res) => {
         success: false,
         message: 'Invalid password'
       });
+    }
+
+    // For HIGH/CRITICAL risk transactions, require 2FA verification
+    if (paymentRequest.riskLevel === 'HIGH' || paymentRequest.riskLevel === 'CRITICAL' || paymentRequest.riskLevel === 'MEDIUM') {
+      if (!twoFactorCode) {
+        return res.status(400).json({
+          success: false,
+          message: '2FA verification required for this transaction',
+          requiresTwoFactor: true
+        });
+      }
+
+      // Verify 2FA code
+      const is2FAValid = await verifyTwoFactorCode(user, twoFactorCode);
+      if (!is2FAValid) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid 2FA verification code'
+        });
+      }
     }
 
     // Create actual transaction from the payment request
@@ -338,6 +370,30 @@ router.get('/unread-count', protect, async (req, res) => {
     });
   }
 });
+
+// Helper function to verify 2FA code
+async function verifyTwoFactorCode(user, code) {
+  // First check if it's a backup code (8 characters)
+  if (code && code.length === 8) {
+    // Check backup codes
+    const hashedCode = crypto.createHash('sha256').update(code).digest('hex');
+    if (user.backupCodes && user.backupCodes.includes(hashedCode)) {
+      // Remove used backup code
+      const codeIndex = user.backupCodes.indexOf(hashedCode);
+      user.backupCodes.splice(codeIndex, 1);
+      await user.save();
+      return true;
+    }
+  }
+
+  // Verify TOTP token
+  return speakeasy.totp.verify({
+    secret: user.twoFactorSecret,
+    encoding: 'base32',
+    token: code,
+    window: 2
+  });
+}
 
 // Helper function to analyze payment request for fraud
 async function analyzePaymentRequest(senderVPA, amount, description) {

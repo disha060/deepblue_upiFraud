@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Shield, Clock, CheckCircle, XCircle, AlertTriangle, RotateCcw, Check, X, Lock, Eye, EyeOff, Send } from 'lucide-react';
+import TwoFactorPrompt from '../components/TwoFactorPrompt';
+import Countdown from '../components/Countdown';
 
 const PaymentRequestsPage = () => {
   const [requests, setRequests] = useState([]);
@@ -14,7 +16,11 @@ const PaymentRequestsPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processError, setProcessError] = useState(null);
-  const { token } = useAuth();
+  // 2FA state for HIGH/CRITICAL risk transactions
+  const [show2FA, setShow2FA] = useState(false);
+  const [pendingHighRiskRequest, setPendingHighRiskRequest] = useState(null);
+  const [twoFactorCodeForPayment, setTwoFactorCodeForPayment] = useState(null);
+  const { token, user } = useAuth();
   const navigate = useNavigate();
 
   // Fetch all payment requests
@@ -91,7 +97,7 @@ const PaymentRequestsPage = () => {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ password })
+        body: JSON.stringify({ password, twoFactorCode: twoFactorCodeForPayment })
       });
       
       const data = await response.json();
@@ -101,9 +107,16 @@ const PaymentRequestsPage = () => {
         setShowPasswordModal(false);
         setPassword('');
         setSelectedRequest(null);
+        setShow2FA(false);
+        setPendingHighRiskRequest(null);
+        setTwoFactorCodeForPayment(null);
         fetchPaymentRequests();
         alert('Payment processed successfully!');
       } else {
+        if (data.requiresTwoFactor) {
+          setShow2FA(true);
+          setPendingHighRiskRequest(selectedRequest);
+        }
         setProcessError(data.message || 'Failed to process payment');
       }
     } catch (err) {
@@ -114,8 +127,32 @@ const PaymentRequestsPage = () => {
     }
   };
 
+  // Handle 2FA verification for high risk transactions
+  const handle2FAVerify = async (code, useBackup) => {
+    try {
+      if (pendingHighRiskRequest) {
+        setTwoFactorCodeForPayment(code);
+        await processHighRiskTransaction();
+        setShow2FA(false); // Close 2FA modal on success
+      }
+    } catch (err) {
+      throw new Error(err.message || '2FA verification failed');
+    }
+  };
+
   // Handle accept with payment processing
   const handleAcceptWithPayment = async (request) => {
+    // Check if this is a MEDIUM, HIGH or CRITICAL risk transaction
+    const isHighRisk = ['MEDIUM', 'HIGH', 'CRITICAL'].includes(request.riskLevel);
+    
+    if (isHighRisk) {
+      // For HIGH/CRITICAL risk, require 2FA first
+      setPendingHighRiskRequest(request);
+      setShow2FA(true);
+      return;
+    }
+    
+    // For LOW risk, proceed normally
     // First accept the request
     try {
       const response = await fetch(`http://localhost:5000/api/payment-requests/${request._id}/respond`, {
@@ -139,9 +176,48 @@ const PaymentRequestsPage = () => {
     }
   };
 
+  // Handle 2FA cancel
+  const handle2FACancel = () => {
+    setShow2FA(false);
+    setPendingHighRiskRequest(null);
+  };
+
+  // Process high risk transaction after 2FA verification
+  const processHighRiskTransaction = async () => {
+    if (!pendingHighRiskRequest) return;
+    
+    try {
+      const response = await fetch(`http://localhost:5000/api/payment-requests/${pendingHighRiskRequest._id}/respond`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ action: 'accept' })
+      });
+      
+      const data = await response.json();
+      if (data.success) {
+        // Show password modal after accepting
+        showPasswordModalForRequest(pendingHighRiskRequest);
+      } else if (data.message === 'Payment request not found or already responded to') {
+        // If the request was already accepted, we can proceed
+        showPasswordModalForRequest(pendingHighRiskRequest);
+      } else {
+        console.error('Failed to accept request:', data.message);
+      }
+    } catch (err) {
+      console.error('Error accepting request:', err);
+    }
+  };
+
   useEffect(() => {
     fetchPaymentRequests();
   }, [token, filter]);
+
+  const isExpired = (request) => {
+    return new Date(request.expiresAt) < new Date();
+  }
 
   // Risk level badge component
   const RiskBadge = ({ level }) => {
@@ -249,14 +325,14 @@ const PaymentRequestsPage = () => {
         ) : (
           <div className="space-y-4">
             {requests.map(request => (
-              <div key={request._id} className="bg-white rounded-lg shadow-sm border p-6 hover:shadow-md transition-shadow">
+              <div key={request._id} className={`bg-white rounded-lg shadow-sm border p-6 hover:shadow-md transition-shadow ${isExpired(request) && request.status === 'pending' ? 'opacity-60' : ''}`}>
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-3">
                       <RiskIcon level={request.riskLevel} />
                       <h3 className="text-lg font-semibold text-gray-900">{request.senderVPA}</h3>
                       <RiskBadge level={request.riskLevel} />
-                      <StatusBadge status={request.status} />
+                      <StatusBadge status={isExpired(request) && request.status === 'pending' ? 'expired' : request.status} />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -270,10 +346,10 @@ const PaymentRequestsPage = () => {
                         <p className="text-gray-900">{new Date(request.requestedAt).toLocaleString()}</p>
                       </div>
 
-                      {request.expiresAt && (
+                      {request.expiresAt && request.status === 'pending' && !isExpired(request) && (
                         <div>
-                          <p className="text-sm text-gray-600">Expires At</p>
-                          <p className="text-gray-900">{new Date(request.expiresAt).toLocaleString()}</p>
+                          <p className="text-sm text-gray-600">Time Remaining</p>
+                          <p className="text-gray-900"><Countdown expiryDate={request.expiresAt} /></p>
                         </div>
                       )}
 
@@ -307,14 +383,16 @@ const PaymentRequestsPage = () => {
                     <div className="flex flex-col gap-2 min-w-fit">
                       <button
                         onClick={() => handleAcceptWithPayment(request)}
-                        className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors"
+                        disabled={isExpired(request)}
+                        className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Check size={16} />
                         Accept & Pay
                       </button>
                       <button
                         onClick={() => respondToRequest(request._id, 'reject')}
-                        className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors"
+                        disabled={isExpired(request)}
+                        className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <X size={16} />
                         Reject
@@ -396,7 +474,7 @@ const PaymentRequestsPage = () => {
                 Cancel
               </button>
               <button
-                onClick={processPaymentFromRequest}
+                onClick={() => processPaymentFromRequest()}
                 disabled={processing || !password.trim()}
                 className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
               >
@@ -415,6 +493,16 @@ const PaymentRequestsPage = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* 2FA Prompt for HIGH/CRITICAL Risk Transactions */}
+      {show2FA && (
+        <TwoFactorPrompt 
+          onVerify={async (code, useBackup) => {
+            await handle2FAVerify(code, useBackup);
+          }}
+          onCancel={handle2FACancel}
+        />
       )}
     </div>
   );
