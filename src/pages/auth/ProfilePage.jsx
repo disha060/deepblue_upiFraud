@@ -10,6 +10,7 @@ const ProfilePage = () => {
     firstName: '',
     lastName: '',
     phoneNumber: '',
+    upiId: '',
   });
   const [passwordData, setPasswordData] = useState({
     currentPassword: '',
@@ -25,6 +26,7 @@ const ProfilePage = () => {
         firstName: user.profile?.firstName || '',
         lastName: user.profile?.lastName || '',
         phoneNumber: user.profile?.phoneNumber || '',
+        upiId: user.profile?.upiId || '',
       });
     }
   }, [user]);
@@ -163,6 +165,21 @@ const ProfilePage = () => {
                           className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         />
                       </div>
+                      
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          {t('profile.upiId')}
+                        </label>
+                        <input
+                          type="text"
+                          name="upiId"
+                          value={editData.upiId}
+                          onChange={handleEditChange}
+                          placeholder="e.g., yourname@bank"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">{t('profile.upiIdHelp')}</p>
+                      </div>
                     </div>
                     
                     <div className="flex space-x-3 mt-6">
@@ -180,6 +197,7 @@ const ProfilePage = () => {
                             firstName: user.profile?.firstName || '',
                             lastName: user.profile?.lastName || '',
                             phoneNumber: user.profile?.phoneNumber || '',
+                            upiId: user.profile?.upiId || '',
                           });
                         }}
                         className="border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50"
@@ -207,6 +225,10 @@ const ProfilePage = () => {
                     <div>
                       <p className="text-sm text-gray-600">{t('profile.phoneNumber')}</p>
                       <p className="font-medium">{user.profile?.phoneNumber || t('profile.notProvided')}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">{t('profile.upiId')}</p>
+                      <p className="font-medium">{user.profile?.upiId || t('profile.notProvided')}</p>
                     </div>
                     <div>
                       <p className="text-sm text-gray-600">{t('profile.role')}</p>

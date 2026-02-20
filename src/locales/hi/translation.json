@@ -393,6 +393,8 @@
     "changePassword": "पासवर्ड बदलें",
     "phoneNumber": "फ़ोन नंबर",
     "emailAddress": "ईमेल पता",
+    "upiId": "UPI ID",
+    "upiIdHelp": "आपका UPI ID (उदाहरण: name@bank) जिसका उपयोग दूसरे लोग आपको भुगतान भेजने के लिए कर सकते हैं",
     "memberSince": "सदस्य बनने की तिथि",
     "updateProfile": "प्रोफ़ाइल अपडेट करें",
     "updateSuccess": "प्रोफ़ाइल सफलतापूर्वक अपडेट किया गया",

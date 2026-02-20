@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔍 UPI Fraud Network - Real Data Dashboard</title>
+    <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .header { text-align: center; margin-bottom: 20px; }
+        .header h1 { font-size: 32px; color: #00d4ff; text-shadow: 0 0 20px rgba(0,212,255,0.5); }
+        .header .subtitle { color: #aaa; margin-top: 5px; }
+        .stats-row { display: flex; justify-content: center; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+        .stat-box {
+            background: linear-gradient(145deg, rgba(255,255,255,0.1), rgba(255,255,255,0.05));
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 15px 25px;
+            text-align: center;
+            min-width: 140px;
+        }
+        .stat-box .value { font-size: 28px; font-weight: bold; }
+        .stat-box .label { font-size: 12px; color: #aaa; margin-top: 5px; }
+        .stat-box.users .value { color: #00d4ff; }
+        .stat-box.payees .value { color: #a55eea; }
+        .stat-box.highrisk .value { color: #ff4757; }
+        .stat-box.transactions .value { color: #2ed573; }
+        .filters { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .filter-btn {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+        .filter-btn:hover, .filter-btn.active { background: #00d4ff; color: #0f0c29; border-color: #00d4ff; transform: translateY(-2px); }
+        .filter-btn.danger:hover, .filter-btn.danger.active { background: #ff4757; border-color: #ff4757; }
+        .graph-wrapper { background: rgba(0,0,0,0.3); border-radius: 15px; padding: 10px; height: 550px; position: relative; }
+        #cy { width: 100%; height: 100%; border-radius: 10px; }
+        .legend { display: flex; justify-content: center; gap: 25px; margin-top: 15px; flex-wrap: wrap; }
+        .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+        .legend-circle { width: 16px; height: 16px; border-radius: 50%; }
+        .message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; }
+        .message .spinner {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top: 3px solid #00d4ff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .info-panel {
+            position: absolute; top: 20px; right: 20px;
+            background: rgba(0,0,0,0.85); border: 1px solid #00d4ff;
+            border-radius: 10px; padding: 15px; width: 250px; display: none; z-index: 100;
+        }
+        .info-panel.show { display: block; }
+        .info-panel h3 { color: #00d4ff; margin-bottom: 10px; font-size: 16px; }
+        .info-panel .info-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+        .info-panel .info-label { color: #aaa; }
+        .info-panel .info-value { color: white; font-weight: bold; }
+        .info-panel .risk-high { color: #ff4757; }
+        .info-panel .risk-medium { color: #ffa502; }
+        .info-panel .risk-low { color: #2ed573; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔍 UPI Fraud Network Graph</h1>
+        <div class="subtitle">Real-time transaction data from MongoDB</div>
+    </div>
+    <div class="stats-row">
+        <div class="stat-box users"><div class="value" id="userCount">0</div><div class="label">👤 Users</div></div>
+        <div class="stat-box payees"><div class="value" id="payeeCount">0</div><div class="label">💳 Payees</div></div>
+        <div class="stat-box highrisk"><div class="value" id="highRiskCount">0</div><div class="label">⚠️ High Risk</div></div>
+        <div class="stat-box transactions"><div class="value" id="txCount">0</div><div class="label">🔗 Transactions</div></div>
+    </div>
+    <div class="filters">
+        <button class="filter-btn active" onclick="showAll()">👁️ Show All</button>
+        <button class="filter-btn danger" onclick="showHighRisk()">⚠️ High Risk Only</button>
+        <button class="filter-btn" onclick="showMules()">🎭 Mule Accounts</button>
+        <button class="filter-btn" onclick="refreshData()">🔄 Refresh</button>
+    </div>
+    <div class="graph-wrapper">
+        <div id="cy"></div>
+        <div class="message" id="loadingMessage"><div class="spinner"></div><div>Loading transaction data from MongoDB...</div></div>
+        <div class="message" id="errorMessage" style="display: none;">
+            <div style="color: #ff4757;">❌ Could not connect to backend</div>
+            <div style="color: #aaa; font-size: 12px; margin-top: 10px;">Make sure Node.js server is running on port 5000</div>
+        </div>
+        <div class="info-panel" id="infoPanel"><h3>📋 Node Details</h3><div id="infoContent"></div></div>
+    </div>
+    <div class="legend">
+        <div class="legend-item"><div class="legend-circle" style="background: #00d4ff;"></div><span>User (Sender)</span></div>
+        <div class="legend-item"><div class="legend-circle" style="background: #a55eea;"></div><span>Payee (Receiver)</span></div>
+        <div class="legend-item"><div class="legend-circle" style="background: #ff4757; border: 2px solid #ff6b81;"></div><span>High Risk / Mule</span></div>
+        <div class="legend-item"><div class="legend-circle" style="background: #ffa502;"></div><span>Medium Risk</span></div>
+    </div>
+    <script>
+        let cy;
+        async function loadGraphData() {
+            document.getElementById('loadingMessage').style.display = 'block';
+            document.getElementById('errorMessage').style.display = 'none';
+            try {
+                const response = await fetch('http://localhost:5000/api/graph-data');
+                if (!response.ok) throw new Error('API returned ' + response.status);
+                const data = await response.json();
+                initializeGraph(data);
+            } catch (error) {
+                console.error('Error loading graph:', error);
+                document.getElementById('loadingMessage').style.display = 'none';
+                document.getElementById('errorMessage').style.display = 'block';
+            }
+        }
+        function initializeGraph(data) {
+            document.getElementById('loadingMessage').style.display = 'none';
+            const nodes = data.nodes || [];
+            const edges = data.edges || [];
+            const users = nodes.filter(n => n.type === 'user');
+            const payees = nodes.filter(n => n.type === 'payee');
+            const highRisk = nodes.filter(n => (n.risk || n.riskScore || 0) >= 60);
+            document.getElementById('userCount').textContent = users.length;
+            document.getElementById('payeeCount').textContent = payees.length;
+            document.getElementById('highRiskCount').textContent = highRisk.length;
+            document.getElementById('txCount').textContent = edges.length;
+            const elements = [
+                ...nodes.map(n => ({
+                    data: {
+                        id: n.id,
+                        label: n.label || n.name || 'Unknown',
+                        name: n.name || 'Unknown',
+                        type: n.type || 'user',
+                        risk: n.risk || n.riskScore || 0,
+                        riskLevel: n.riskLevel || ((n.risk || n.riskScore || 0) >= 60 ? 'HIGH' : (n.risk || n.riskScore || 0) >= 30 ? 'MEDIUM' : 'LOW'),
+                        isMule: n.isMule,
+                        vpaId: n.vpaId || '',
+                        txCount: n.transactionCount || 0
+                    }
+                })),
+                ...edges.map((e, i) => ({
+                    data: { id: `e${i}`, source: e.source, target: e.target, amount: e.amount || 0, label: e.label || `₹${(e.amount || 0).toLocaleString()}`, riskScore: e.riskScore || 0 }
+                }))
+            ];
+            cy = cytoscape({
+                container: document.getElementById('cy'),
+                elements: elements,
+                style: [
+                    { selector: 'node', style: { 'label': 'data(label)', 'color': '#fff', 'font-size': '11px', 'text-valign': 'center', 'text-halign': 'center', 'background-color': '#666', 'width': 45, 'height': 45, 'border-width': 2, 'border-color': '#fff' }},
+                    { selector: 'node[type="user"]', style: { 'background-color': '#00d4ff', 'shape': 'ellipse' }},
+                    { selector: 'node[type="payee"]', style: { 'background-color': '#a55eea', 'shape': 'diamond', 'width': 55, 'height': 55 }},
+                    { selector: 'node[risk >= 60]', style: { 'background-color': '#ff4757', 'border-width': 4, 'border-color': '#ff6b81', 'width': 60, 'height': 60 }},
+                    { selector: 'node[risk >= 30][risk < 60]', style: { 'border-width': 3, 'border-color': '#ffa502' }},
+                    { selector: 'node[isMule]', style: { 'border-width': 5, 'border-color': '#ff0000', 'width': 65, 'height': 65 }},
+                    { selector: 'edge', style: { 'width': 2, 'line-color': '#666', 'target-arrow-color': '#666', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', 'opacity': 0.5 }},
+                    { selector: 'edge[riskScore >= 60]', style: { 'width': 3, 'line-color': '#ff4757', 'target-arrow-color': '#ff4757', 'opacity': 0.8 }},
+                    { selector: '.faded', style: { 'opacity': 0.1 }}
+                ],
+                layout: { name: 'cose', animate: true, padding: 30, nodeRepulsion: 4000, idealEdgeLength: 80, gravity: 0.5, numIter: 1000 }
+            });
+            cy.on('tap', 'node', function(evt) {
+                const node = evt.target;
+                const data = node.data();
+                const risk = data.risk || 0;
+                const riskClass = risk >= 60 ? 'risk-high' : risk >= 30 ? 'risk-medium' : 'risk-low';
+                document.getElementById('infoContent').innerHTML = `
+                    <div class="info-row"><span class="info-label">Name:</span><span class="info-value">${data.name}</span></div>
+                    <div class="info-row"><span class="info-label">Type:</span><span class="info-value">${data.type === 'user' ? '👤 User' : '💳 Payee'}</span></div>
+                    <div class="info-row"><span class="info-label">Risk Score:</span><span class="info-value ${riskClass}">${risk}/100</span></div>
+                    <div class="info-row"><span class="info-label">Risk Level:</span><span class="info-value ${riskClass}">${data.riskLevel}</span></div>
+                    ${data.vpaId ? `<div class="info-row"><span class="info-label">VPA:</span><span class="info-value">${data.vpaId}</span></div>` : ''}
+                    ${data.txCount ? `<div class="info-row"><span class="info-label">Transactions:</span><span class="info-value">${data.txCount}</span></div>` : ''}
+                    ${data.isMule ? `<div class="info-row"><span class="info-value risk-high">⚠️ MULE ACCOUNT DETECTED</span></div>` : ''}
+                `;
+                document.getElementById('infoPanel').classList.add('show');
+                cy.elements().addClass('faded');
+                node.removeClass('faded');
+                node.connectedEdges().removeClass('faded');
+            });
+            cy.on('tap', function(evt) {
+                if (evt.target === cy) {
+                    document.getElementById('infoPanel').classList.remove('show');
+                    cy.elements().removeClass('faded');
+                }
+            });
+        }
+        function showAll() {
+            setActiveButton(event);
+            cy.elements().removeClass('faded');
+            cy.layout({ name: 'cose', animate: true }).run();
+        }
+        function showHighRisk() {
+            setActiveButton(event);
+            cy.elements().addClass('faded');
+            cy.nodes().filter(function(node) {
+                var risk = node.data('risk') || 0;
+                return risk >= 60;
+            }).removeClass('faded');
+            cy.nodes().filter(function(node) {
+                var risk = node.data('risk') || 0;
+                return risk >= 60;
+            }).connectedEdges().removeClass('faded');
+        }
+        function showMules() {
+            setActiveButton(event);
+            cy.elements().addClass('faded');
+            cy.nodes().filter(function(node) {
+                return node.data('isMule') === true || node.data('isMule') === 'true';
+            }).removeClass('faded');
+            cy.nodes().filter(function(node) {
+                return node.data('isMule') === true || node.data('isMule') === 'true';
+            }).connectedEdges().removeClass('faded');
+        }
+        function refreshData() {
+            setActiveButton(event);
+            loadGraphData();
+        }
+        function setActiveButton(event) {
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+            if (event && event.target) event.target.classList.add('active');
+        }
+        window.onload = loadGraphData;
+    </script>
+</body>
+</html>

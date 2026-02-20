@@ -272,13 +272,14 @@ const getMe = async (req, res) => {
 // @access  Private
 const updateProfile = async (req, res) => {
   try {
-    const { firstName, lastName, phoneNumber } = req.body;
+    const { firstName, lastName, phoneNumber, upiId } = req.body;
 
     const updatedFields = {};
     
     if (firstName !== undefined) updatedFields['profile.firstName'] = firstName;
     if (lastName !== undefined) updatedFields['profile.lastName'] = lastName;
     if (phoneNumber !== undefined) updatedFields.phoneNumber = phoneNumber;
+    if (upiId !== undefined) updatedFields['profile.upiId'] = upiId;
 
     const user = await User.findByIdAndUpdate(
       req.user.id,

@@ -1,0 +1,31 @@
+# Core ML Libraries - use flexible versions for Python 3.14 compatibility
+numpy
+pandas
+scikit-learn
+
+# XGBoost
+xgboost
+
+# Deep Learning - Use PyTorch (TensorFlow has compatibility issues with Python 3.14)
+# Install with: pip install torch
+# tensorflow removed due to Python 3.14 compatibility issues
+
+# SHAP Explainability
+shap
+
+# Utilities
+python-dotenv
+joblib
+tqdm
+
+# API
+flask
+flask-cors
+pydantic
+
+# Database
+pymongo
+
+# For LSTM/Autoencoder - use PyTorch backend (compatible with Python 3.14)
+# tensorflow and keras removed due to Python 3.14 compatibility issues
+# tensorflow-federated removed - use PyTorch-based federated learning instead

@@ -1,0 +1,6 @@
+{
+  "sequence_length": 10,
+  "n_features": 15,
+  "model_type": "lstm",
+  "version": "1.0"
+}

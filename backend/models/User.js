@@ -46,6 +46,13 @@ const userSchema = new mongoose.Schema({
     },
     avatar: {
       type: String
+    },
+    upiId: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      match: [/^[a-zA-Z0-9.-]+@[a-zA-Z0-9.-]+$/, 'Please enter a valid UPI ID format (e.g., name@bank)'],
+      index: true
     }
   },
   languagePreference: {
@@ -286,7 +293,24 @@ userSchema.pre('save', async function(next) {
 
 // Compare password method
 userSchema.methods.comparePassword = async function(candidatePassword) {
-  return await bcrypt.compare(candidatePassword, this.password);
+  // Handle edge cases where candidatePassword is null, undefined, or empty
+  if (!candidatePassword || typeof candidatePassword !== 'string' || candidatePassword.trim() === '') {
+    console.warn('Warning: comparePassword called with invalid password:', candidatePassword);
+    return false; // Invalid password
+  }
+  
+  // Additional check to ensure this.password exists
+  if (!this.password) {
+    console.error('Error: User has no password set for comparison');
+    return false;
+  }
+  
+  try {
+    return await bcrypt.compare(candidatePassword, this.password);
+  } catch (error) {
+    console.error('Error in password comparison:', error.message);
+    return false; // Invalid password
+  }
 };
 
 // Add transaction to user's history

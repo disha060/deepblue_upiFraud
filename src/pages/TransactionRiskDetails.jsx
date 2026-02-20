@@ -23,8 +23,30 @@ const TransactionRiskDetails = () => {
   console.log("==================================================");
 
   // Use actual data from backend - always trust backend calculations
+  // ML Analysis data is available in riskAnalysis object from backend response
+  const mlAnalysisData = riskAnalysis?.mlAnalysis || riskAnalysis || {};
+  
+  // Extract ML scores if available
+  const xgboostScore = mlAnalysisData?.xgboostScore ?? mlAnalysisData?.mlScore ?? null;
+  const autoencoderScore = mlAnalysisData?.autoencoderScore ?? null;
+  const lstmScore = mlAnalysisData?.lstmScore ?? null;
+  const deepScore = mlAnalysisData?.deepScore ?? null;
+  const isHybridScore = mlAnalysisData?.hybridScoreUsed === true;
+  
   const displayRiskScore = riskAnalysis?.riskScore ?? 0;
   const displayRiskLevel = riskAnalysis?.riskLevel ?? "UNKNOWN";
+  
+  // Extract confidence and top contributors from backend
+  const confidence = riskAnalysis?.confidence ?? null;
+  const topContributors = riskAnalysis?.topContributors ?? [];
+  
+  // Extract graph intelligence data from backend response
+  // Note: graph_score and graph_details may not be present if GraphDetectionService wasn't called
+  const graphScore = riskAnalysis?.mlAnalysis?.graph_score ?? riskAnalysis?.graph_score ?? null;
+  const graphIntelligenceFindings = riskAnalysis?.graph_details?.graph_intelligence_findings ?? [];
+  
+  // Show ML indicator if hybrid scoring is used
+  const showMLScores = isHybridScore || xgboostScore !== null;
   
   // Convert backend riskFactors (object with weights) to array of factor names for recommendations
   const backendRiskFactors = riskAnalysis?.riskFactors ?? {};
@@ -531,7 +553,40 @@ const TransactionRiskDetails = () => {
                     ></div>
                   </div>
 
-                  <blockquote className="text-slate-500 leading-relaxed italic text-sm sm:text-base border-l-4 border-blue-100 pl-4 text-left">
+                  {/* Confidence Score */}
+                  {confidence !== null && (
+                    <div className="mt-4 pt-4 border-t border-blue-100">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs text-slate-500 font-medium">Model Confidence</span>
+                        <span className="text-sm font-bold text-slate-700">{confidence}%</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-green-500"
+                          style={{ width: `${confidence}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Top Contributing Factors */}
+                  {topContributors.length > 0 && (
+                    <div className="mt-4 pt-4 border-t border-blue-100">
+                      <span className="text-xs text-slate-500 font-medium block mb-2">Top 3 Contributing Factors</span>
+                      <div className="space-y-2">
+                        {topContributors.map((contributor, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-xs">
+                            <span className="text-slate-600">{contributor.factor}</span>
+                            <span className={`font-semibold ${contributor.percentage > 30 ? 'text-red-600' : 'text-orange-600'}`}>
+                              +{contributor.percentage}%
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  <blockquote className="text-slate-500 leading-relaxed italic text-sm sm:text-base border-l-4 border-blue-100 pl-4 text-left mt-4">
                     {displayRiskLevel === "HIGH"
                       ? '"This transaction deviates significantly from your established payment patterns and requires immediate manual review."'
                       : displayRiskLevel === "MEDIUM"
@@ -590,6 +645,102 @@ const TransactionRiskDetails = () => {
               <p className="text-yellow-600 text-xs mt-2">Moderate risk detected. Consider delaying before proceeding.</p>
             )}
           </div>
+
+          {/* Layer 3: Deep Learning Scores Panel */}
+          {(showMLScores && (autoencoderScore !== null || lstmScore !== null || deepScore !== null || xgboostScore !== null)) && (
+            <div className="mt-8 bg-gradient-to-br from-purple-50 to-indigo-50 border border-purple-200 rounded-2xl p-5 shadow-lg">
+              <div className="flex items-center gap-2 mb-4">
+                <Activity size={18} className="text-purple-600" />
+                <h4 className="text-sm font-bold text-purple-800 uppercase tracking-wide">Deep Learning</h4>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {xgboostScore !== null && (
+                  <div className="text-center">
+                    <div className="text-xs text-purple-700 mb-1">XGBoost</div>
+                    <div className={`text-xl font-bold ${xgboostScore >= 60 ? 'text-red-600' : xgboostScore >= 40 ? 'text-yellow-600' : 'text-green-600'}`}>{xgboostScore}%</div>
+                  </div>
+                )}
+                {autoencoderScore !== null && (
+                  <div className="text-center">
+                    <div className="text-xs text-purple-700 mb-1">Autoencoder</div>
+                    <div className={`text-xl font-bold ${autoencoderScore >= 60 ? 'text-red-600' : autoencoderScore >= 40 ? 'text-yellow-600' : 'text-green-600'}`}>{autoencoderScore}%</div>
+                  </div>
+                )}
+                {lstmScore !== null && (
+                  <div className="text-center">
+                    <div className="text-xs text-purple-700 mb-1">LSTM</div>
+                    <div className={`text-xl font-bold ${lstmScore >= 60 ? 'text-red-600' : lstmScore >= 40 ? 'text-yellow-600' : 'text-green-600'}`}>{lstmScore}%</div>
+                  </div>
+                )}
+                {deepScore !== null && (
+                  <div className="text-center bg-white/50 rounded-lg p-2">
+                    <div className="text-xs font-bold text-purple-800 mb-1">Deep Score</div>
+                    <div className={`text-2xl font-bold ${deepScore >= 60 ? 'text-red-600' : deepScore >= 40 ? 'text-yellow-600' : 'text-green-600'}`}>{deepScore}%</div>
+                  </div>
+                )}
+              </div>
+              <p className="text-[10px] text-purple-600 mt-3">🧠 Autoencoder detects anomalies • LSTM detects suspicious sequences</p>
+            </div>
+          )}
+
+          {/* Layer 4: Graph Intelligence Panel */}
+          {(graphScore !== null || graphIntelligenceFindings.length > 0) && (
+            <div className="mt-8 bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-5 shadow-lg">
+              <div className="flex items-center gap-2 mb-4">
+                <Activity size={18} className="text-amber-600" />
+                <h4 className="text-sm font-bold text-amber-800 uppercase tracking-wide">Graph Intelligence</h4>
+              </div>
+              
+              {graphScore !== null && (
+                <div className="mb-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs text-amber-700">Graph Risk Score</span>
+                    <span className={`text-lg font-bold ${graphScore >= 60 ? 'text-red-600' : graphScore >= 40 ? 'text-yellow-600' : 'text-green-600'}`}>
+                      {graphScore}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full bg-amber-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${graphScore >= 60 ? 'bg-red-500' : graphScore >= 40 ? 'bg-yellow-500' : 'bg-green-500'}`}
+                      style={{ width: `${graphScore}%` }}
+                    ></div>
+                  </div>
+                </div>
+              )}
+              
+              {graphIntelligenceFindings.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-amber-800 block mb-2">🔍 Intelligence Findings:</span>
+                  {graphIntelligenceFindings.map((finding, idx) => (
+                    <div key={idx} className="bg-white/60 rounded-lg p-3 border border-amber-100">
+                      <div className="flex items-start gap-2">
+                        <span className="text-amber-600">⚠️</span>
+                        <div>
+                          <div className="text-sm font-medium text-amber-900">{finding.type || 'Risk Pattern Detected'}</div>
+                          <div className="text-xs text-amber-700 mt-1">{finding.description || finding.message}</div>
+                          {finding.severity && (
+                            <span className={`inline-block mt-2 px-2 py-0.5 text-xs rounded-full ${
+                              finding.severity === 'HIGH' ? 'bg-red-100 text-red-700' : 
+                              finding.severity === 'MEDIUM' ? 'bg-yellow-100 text-yellow-700' : 
+                              'bg-green-100 text-green-700'
+                            }`}>
+                              {finding.severity} Severity
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {graphScore === null && graphIntelligenceFindings.length === 0 && (
+                <p className="text-xs text-amber-600">Graph analysis available. Connect Neo4j and sync data for detailed insights.</p>
+              )}
+              
+              <p className="text-[10px] text-amber-600 mt-3">🔗 Graph detects fraud rings • Mule accounts • Shared devices</p>
+            </div>
+          )}
 
           {/* AI Recommendations Section */}
           <div className="mt-8 lg:mt-12">

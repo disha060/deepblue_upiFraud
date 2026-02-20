@@ -472,6 +472,8 @@
     "changePassword": "पासवर्ड बदला",
     "phoneNumber": "फोन नंबर",
     "emailAddress": "ईमेल पत्ता",
+    "upiId": "UPI ID",
+    "upiIdHelp": "तुमचा UPI ID (उदाहरण: name@bank) ज्याचा वापर इतर लोक तुम्हाला पेमेंट पाठवण्यासाठी करू शकतात",
     "memberSince": "सदस्यत्वाची तारीख",
     "updateProfile": "प्रोफाइल अपडेट करा",
     "updateSuccess": "प्रोफाइल यशस्वीरित्या अपडेट झाले",

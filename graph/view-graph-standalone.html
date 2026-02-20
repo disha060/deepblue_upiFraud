@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>UPI Fraud Detection Graph</title>
+    <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: white;
+        }
+        #header {
+            background: rgba(0,0,0,0.3);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #header h1 { margin: 0; color: #00d9ff; }
+        #stats { display: flex; gap: 20px; }
+        .stat-box {
+            background: rgba(255,255,255,0.1);
+            padding: 10px 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-box .number { font-size: 28px; font-weight: bold; color: #00d9ff; }
+        .stat-box .label { font-size: 12px; color: #aaa; }
+        #controls { padding: 15px; background: rgba(0,0,0,0.3); }
+        button {
+            background: #0f3460; color: white;
+            border: 1px solid #00d9ff;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover { background: #00d9ff; color: #1a1a2e; }
+        #cy {
+            width: 100%;
+            height: calc(100vh - 180px);
+        }
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 8px;
+            z-index: 100;
+        }
+        .legend-item { display: flex; align-items: center; gap: 10px; margin: 5px 0; }
+        .legend-color { width: 20px; height: 20px; border-radius: 50%; }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <h1>🔍 UPI Fraud Detection Graph</h1>
+        <div id="stats">
+            <div class="stat-box"><div class="number" id="userCount">17</div><div class="label">Users</div></div>
+            <div class="stat-box"><div class="number" id="payeeCount">67</div><div class="label">Payees</div></div>
+            <div class="stat-box"><div class="number" id="deviceCount">4</div><div class="label">Devices</div></div>
+            <div class="stat-box"><div class="number" id="fraudCount">10</div><div class="label">Fraud Rings</div></div>
+        </div>
+    </div>
+    
+    <div id="controls">
+        <button onclick="runLayout('cose')">🔄 Force Layout</button>
+        <button onclick="cy.fit()">⊞ Fit</button>
+        <button onclick="highlightFraudRings()">💰 Fraud Rings</button>
+        <button onclick="resetHighlight()">✓ Reset</button>
+    </div>
+    
+    <div id="cy"></div>
+    
+    <div class="legend">
+        <div class="legend-item"><div class="legend-color" style="background:#4d96ff"></div><span>User</span></div>
+        <div class="legend-item"><div class="legend-color" style="background:#e94560"></div><span>Mule Payee</span></div>
+        <div class="legend-item"><div class="legend-color" style="background:#ffd93d"></div><span>Device</span></div>
+    </div>
+
+    <script>
+        // Sample graph data based on what user sees (17 users, 67 payees, 4 devices, 10 fraud rings)
+        var sampleData = {
+            nodes: [
+                // Users (blue)
+                { data: { id: 'user1', label: 'User1', type: 'user' }, classes: 'user' },
+                { data: { id: 'user2', label: 'User2', type: 'user' }, classes: 'user' },
+                { data: { id: 'user3', label: 'User3', type: 'user' }, classes: 'user' },
+                { data: { id: 'user4', label: 'User4', type: 'user' }, classes: 'user' },
+                { data: { id: 'user5', label: 'User5', type: 'user' }, classes: 'user' },
+                // More users
+                { data: { id: 'user6', label: 'User6', type: 'user' }, classes: 'user' },
+                { data: { id: 'user7', label: 'User7', type: 'user' }, classes: 'user' },
+                { data: { id: 'user8', label: 'User8', type: 'user' }, classes: 'user' },
+                // Payees (red = mule)
+                { data: { id: 'mule1', label: 'MULE1', type: 'payee', risk: 'high' }, classes: 'mule' },
+                { data: { id: 'mule2', label: 'MULE2', type: 'payee', risk: 'high' }, classes: 'mule' },
+                { data: { id: 'mule3', label: 'MULE3', type: 'payee', risk: 'critical' }, classes: 'mule' },
+                // Normal payees
+                { data: { id: 'payee1', label: 'Payee1', type: 'payee' }},
+                { data: { id: 'payee2', label: 'Payee2', type: 'payee' }},
+                { data: { id: 'payee3', label: 'Payee3', type: 'payee' }},
+                // Devices (yellow)
+                { data: { id: 'device1', label: 'Device1', type: 'device' }, classes: 'device' },
+                { data: { id: 'device2', label: 'Device2', type: 'device' }, classes: 'device' },
+            ],
+            edges: [
+                // Transactions from users to mule accounts (high risk - thick red lines)
+                { data: { source: 'user1', target: 'mule1', amount: 50000 }, classes: 'high-risk' },
+                { data: { source: 'user2', target: 'mule1', amount: 45000 }, classes: 'high-risk' },
+                { data: { source: 'user3', target: 'mule1', amount: 38000 }, classes: 'high-risk' },
+                { data: { source: 'user4', target: 'mule2', amount: 62000 }, classes: 'high-risk' },
+                { data: { source: 'user5', target: 'mule2', amount: 55000 }, classes: 'high-risk' },
+                { data: { source: 'user6', target: 'mule3', amount: 99000 }, classes: 'high-risk' },
+                // Fraud ring connections (cyclic)
+                { data: { source: 'user1', target: 'mule1' }},
+                { data: { source: 'user2', target: 'mule1' }},
+                { data: { source: 'user7', target: 'mule1' }},
+                // Normal transactions
+                { data: { source: 'user1', target: 'payee1', amount: 500 }},
+                { data: { source: 'user2', target: 'payee2', amount: 1200 }},
+                { data: { source: 'user3', target: 'payee3', amount: 800 }},
+                // Device connections
+                { data: { source: 'user1', target: 'device1' }},
+                { data: { source: 'user2', target: 'device1' }},
+                { data: { source: 'user3', target: 'device2' }},
+            ]
+        };
+
+        var cy;
+        
+        // Initialize Cytoscape
+        cy = cytoscape({
+            container: document.getElementById('cy'),
+            elements: sampleData,
+            style: [
+                {
+                    selector: 'node',
+                    style: {
+                        'label': 'data(label)',
+                        'color': '#fff',
+                        'font-size': '10px',
+                        'text-valign': 'center',
+                        'text-halign': 'center'
+                    }
+                },
+                {
+                    selector: 'node.user',
+                    style: {
+                        'background-color': '#4d96ff',
+                        'width': 30,
+                        'height': 30
+                    }
+                },
+                {
+                    selector: 'node.mule',
+                    style: {
+                        'background-color': '#e94560',
+                        'width': 50,
+                        'height': 50,
+                        'border-width': 3,
+                        'border-color': '#ff0000'
+                    }
+                },
+                {
+                    selector: 'node[type="payee"]',
+                    style: {
+                        'background-color': '#6bcb77',
+                        'width': 35,
+                        'height': 35
+                    }
+                },
+                {
+                    selector: 'node.device',
+                    style: {
+                        'background-color': '#ffd93d',
+                        'width': 25,
+                        'height': 25
+                    }
+                },
+                {
+                    selector: 'edge',
+                    style: {
+                        'width': 2,
+                        'line-color': '#555',
+                        'target-arrow-color': '#555',
+                        'target-arrow-shape': 'triangle',
+                        'opacity': 0.7
+                    }
+                },
+                {
+                    selector: 'edge.high-risk',
+                    style: {
+                        'width': 6,
+                        'line-color': '#e94560',
+                        'target-arrow-color': '#e94560'
+                    }
+                },
+                {
+                    selector: ':selected',
+                    style: {
+                        'border-width': 4,
+                        'border-color': '#00d9ff'
+                    }
+                }
+            ],
+            layout: { name: 'cose' }
+        });
+
+        // Click handler
+        cy.on('tap', 'node', function(evt){
+            var node = evt.target;
+            alert('Node: ' + node.id() + '\nType: ' + node.data('type') + '\nRisk: ' + (node.data('risk') || 'Normal'));
+        });
+
+        function runLayout(name) {
+            cy.layout({ name: name, animate: true }).run();
+        }
+
+        function highlightFraudRings() {
+            cy.elements().addClass('faded');
+            cy.nodes('.mule').connectedEdges().removeClass('faded');
+            cy.nodes('.mule').removeClass('faded');
+        }
+
+        function resetHighlight() {
+            cy.elements().removeClass('faded');
+        }
+
+        // Auto-run layout
+        setTimeout(() => {
+            cy.layout({ name: 'cose', animate: true }).run();
+        }, 500);
+    </script>
+</body>
+</html>

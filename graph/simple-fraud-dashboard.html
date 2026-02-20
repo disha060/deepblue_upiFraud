@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔍 UPI Fraud Detection - Simple Graph View</title>
+    <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .header { text-align: center; margin-bottom: 20px; }
+        .header h1 { font-size: 28px; color: #00d4ff; margin-bottom: 5px; }
+        .header p { color: #aaa; font-size: 14px; }
+        .stats-container { display: flex; justify-content: center; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
+        .stat-card {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 15px 25px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .stat-card .number { font-size: 32px; font-weight: bold; }
+        .stat-card .label { font-size: 12px; color: #aaa; margin-top: 5px; }
+        .stat-card.red .number { color: #ff4757; }
+        .stat-card.orange .number { color: #ffa502; }
+        .stat-card.blue .number { color: #00d4ff; }
+        .stat-card.green .number { color: #2ed573; }
+        .controls { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .btn {
+            background: #1e3a5f;
+            color: white;
+            border: 1px solid #00d4ff;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        .btn:hover { background: #00d4ff; color: #0a0a1a; transform: translateY(-2px); }
+        .btn.danger { border-color: #ff4757; }
+        .btn.danger:hover { background: #ff4757; }
+        .btn.active { background: #00d4ff; color: #0a0a1a; }
+        .graph-container { background: rgba(0,0,0,0.3); border-radius: 15px; padding: 15px; height: 500px; position: relative; }
+        #cy { width: 100%; height: 100%; border-radius: 10px; }
+        .legend { display: flex; justify-content: center; gap: 20px; margin-top: 15px; flex-wrap: wrap; }
+        .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+        .legend-color { width: 15px; height: 15px; border-radius: 50%; }
+        .loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 18px; color: #00d4ff; }
+        .error-message { text-align: center; padding: 20px; background: rgba(255,71,87,0.2); border-radius: 10px; margin: 20px; display: none; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔍 UPI Fraud Network Graph</h1>
+        <p>Visualizing fraud rings, mule accounts, and suspicious connections</p>
+    </div>
+    <div class="stats-container">
+        <div class="stat-card red"><div class="number" id="totalNodes">0</div><div class="label">Total Nodes</div></div>
+        <div class="stat-card orange"><div class="number" id="muleAccounts">0</div><div class="label">Mule Accounts</div></div>
+        <div class="stat-card blue"><div class="number" id="highRisk">0</div><div class="label">High Risk</div></div>
+        <div class="stat-card green"><div class="number" id="totalEdges">0</div><div class="label">Transactions</div></div>
+    </div>
+    <div class="controls">
+        <button class="btn active" onclick="showAll()">👁️ Show All</button>
+        <button class="btn danger" onclick="showMules()">🎭 Mule Accounts Only</button>
+        <button class="btn" onclick="showHighRisk()">⚠️ High Risk Only</button>
+        <button class="btn" onclick="refreshData()">🔄 Refresh</button>
+    </div>
+    <div class="error-message" id="errorMessage">Could not connect to backend. Make sure Node.js server is running on port 5000.</div>
+    <div class="graph-container">
+        <div id="cy"></div>
+        <div class="loading" id="loadingMessage">Loading fraud network data...</div>
+    </div>
+    <div class="legend">
+        <div class="legend-item"><div class="legend-color" style="background: #00d4ff;"></div><span>Normal User</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #a55eea;"></div><span>Payee</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #ff4757;"></div><span>Mule Account</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #ffa502;"></div><span>High Risk</span></div>
+    </div>
+    <script>
+        var cy;
+        
+        async function loadData() {
+            document.getElementById('loadingMessage').style.display = 'block';
+            document.getElementById('errorMessage').style.display = 'none';
+            
+            try {
+                const response = await fetch('http://localhost:5000/api/graph-data');
+                if (!response.ok) throw new Error('API not available');
+                const data = await response.json();
+                initializeGraph(data);
+            } catch (error) {
+                console.log('Using demo data');
+                initializeGraph(getDemoData());
+            }
+        }
+
+        function initializeGraph(data) {
+            document.getElementById('loadingMessage').style.display = 'none';
+            
+            const nodes = data.nodes || [];
+            const edges = data.edges || [];
+            
+            const mules = nodes.filter(n => n.isMule === true || n.isMule === 'true').length;
+            const highRisk = nodes.filter(n => (n.risk || n.riskScore || 0) >= 60).length;
+            
+            document.getElementById('totalNodes').textContent = nodes.length;
+            document.getElementById('muleAccounts').textContent = mules;
+            document.getElementById('highRisk').textContent = highRisk;
+            document.getElementById('totalEdges').textContent = edges.length;
+
+            const elements = [
+                ...nodes.map(n => ({
+                    data: { 
+                        id: n.id, 
+                        label: n.label || n.name,
+                        type: n.type || 'node',
+                        risk: n.risk || n.riskScore || 0,
+                        isMule: n.isMule
+                    }
+                })),
+                ...edges.map((e, i) => ({
+                    data: { 
+                        id: `edge${i}`, 
+                        source: e.source, 
+                        target: e.target,
+                        label: e.label || ''
+                    }
+                }))
+            ];
+
+            cy = cytoscape({
+                container: document.getElementById('cy'),
+                elements: elements,
+                style: [
+                    {
+                        selector: 'node',
+                        style: {
+                            'label': 'data(label)',
+                            'color': '#fff',
+                            'font-size': '12px',
+                            'text-valign': 'center',
+                            'text-halign': 'center',
+                            'background-color': '#666',
+                            'width': 40,
+                            'height': 40
+                        }
+                    },
+                    {
+                        selector: 'node[type="user"]',
+                        style: { 'background-color': '#00d4ff', 'shape': 'ellipse' }
+                    },
+                    {
+                        selector: 'node[type="payee"]',
+                        style: { 'background-color': '#a55eea', 'shape': 'diamond', 'width': 50, 'height': 50 }
+                    },
+                    {
+                        selector: 'node[isMule]',
+                        style: { 'background-color': '#ff4757', 'border-width': 4, 'border-color': '#ff6b81', 'width': 60, 'height': 60 }
+                    },
+                    {
+                        selector: 'node[risk >= 60]',
+                        style: { 'border-width': 3, 'border-color': '#ffa502' }
+                    },
+                    {
+                        selector: 'edge',
+                        style: {
+                            'width': 2,
+                            'line-color': '#666',
+                            'target-arrow-color': '#666',
+                            'target-arrow-shape': 'triangle',
+                            'curve-style': 'bezier',
+                            'opacity': 0.6
+                        }
+                    },
+                    {
+                        selector: '.faded',
+                        style: { 'opacity': 0.1 }
+                    }
+                ],
+                layout: {
+                    name: 'cose',
+                    animate: true,
+                    padding: 50,
+                    nodeRepulsion: 4500,
+                    idealEdgeLength: 100,
+                    gravity: 0.3
+                }
+            });
+
+            cy.on('tap', 'node', function(evt){
+                var node = evt.target;
+                var data = node.data();
+                alert(`Node: ${data.label}\nRisk Score: ${data.risk}\nType: ${data.type}\nMule Account: ${data.isMule ? 'YES ⚠️' : 'No'}`);
+            });
+        }
+
+        function showAll() {
+            document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            cy.elements().removeClass('faded');
+            cy.layout({ name: 'cose', animate: true }).run();
+        }
+
+        function showMules() {
+            document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            cy.elements().addClass('faded');
+            cy.nodes().filter(function(node) {
+                return node.data('isMule') === true || node.data('isMule') === 'true';
+            }).removeClass('faded');
+            cy.nodes().filter(function(node) {
+                return node.data('isMule') === true || node.data('isMule') === 'true';
+            }).connectedEdges().removeClass('faded');
+        }
+
+        function showHighRisk() {
+            document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            cy.elements().addClass('faded');
+            cy.nodes().filter(function(node) {
+                var risk = node.data('risk') || 0;
+                return risk >= 60;
+            }).removeClass('faded');
+            cy.nodes().filter(function(node) {
+                var risk = node.data('risk') || 0;
+                return risk >= 60;
+            }).connectedEdges().removeClass('faded');
+        }
+
+        function refreshData() {
+            loadData();
+        }
+
+        function getDemoData() {
+            const nodes = [
+                { id: 'user1', label: 'Rahul S.', type: 'user', risk: 25, isMule: false },
+                { id: 'user2', label: 'Priya M.', type: 'user', risk: 35, isMule: false },
+                { id: 'user3', label: 'Amit K.', type: 'user', risk: 85, isMule: false },
+                { id: 'user4', label: 'Sneha R.', type: 'user', risk: 45, isMule: false },
+                { id: 'user5', label: 'Vikram J.', type: 'user', risk: 20, isMule: false },
+                { id: 'payee1', label: 'Amazon Pay', type: 'payee', risk: 10, isMule: false },
+                { id: 'payee2', label: 'PhonePe', type: 'payee', risk: 15, isMule: false },
+                { id: 'payee3', label: '⚠️ Suspicious A', type: 'payee', risk: 95, isMule: true },
+                { id: 'payee4', label: '⚠️ Suspicious B', type: 'payee', risk: 88, isMule: true },
+                { id: 'payee5', label: 'Paytm', type: 'payee', risk: 12, isMule: false },
+                { id: 'payee6', label: '⚠️ Mule Acc', type: 'payee', risk: 92, isMule: true },
+                { id: 'payee7', label: 'GPay', type: 'payee', risk: 8, isMule: false }
+            ];
+            const edges = [
+                { source: 'user1', target: 'payee1' },
+                { source: 'user1', target: 'payee5' },
+                { source: 'user2', target: 'payee1' },
+                { source: 'user2', target: 'payee7' },
+                { source: 'user3', target: 'payee3' },
+                { source: 'user3', target: 'payee4' },
+                { source: 'user4', target: 'payee2' },
+                { source: 'user4', target: 'payee6' },
+                { source: 'user5', target: 'payee7' },
+                { source: 'user5', target: 'payee1' }
+            ];
+            return { nodes, edges };
+        }
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>

@@ -18,6 +18,7 @@ import PrivacySettings from "./pages/PrivacySettings";
 import FraudAnalytics from "./pages/FraudAnalytics";
 import TransactionHistory from "./pages/TransactionHistory";
 import SafetyCircle from "./pages/SafetyCircle";
+import PaymentRequestsPage from "./pages/PaymentRequestsPage";
 
 // Auth pages
 import LoginPage from "./pages/auth/LoginPage";
@@ -205,6 +206,15 @@ function App() {
               element={
                 <ProtectedRoute>
                   <SafetyCircle />
+                </ProtectedRoute>
+              }
+            />
+            
+            <Route
+              path="/payment-requests"
+              element={
+                <ProtectedRoute>
+                  <PaymentRequestsPage />
                 </ProtectedRoute>
               }
             />

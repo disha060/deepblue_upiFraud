@@ -6,6 +6,7 @@ const NotificationService = require('../services/NotificationService');
 const RiskScoringEngine = require('../services/RiskScoringEngine');
 const DecisionEngine = require('../services/DecisionEngine');
 const FraudForecastService = require('../services/FraudForecastService');
+const MLIntegrationService = require('../services/MLIntegrationService');
 const mongoose = require('mongoose');
 
 /**
@@ -55,7 +56,6 @@ exports.analyzeTransaction = async (req, res) => {
     let dailyLimitInfo = { limit: null, spentToday: 0, remaining: null };
     
     if (user && user.dailyTransactionLimit) {
-      // Calculate today's spending (completed transactions only)
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       
@@ -74,14 +74,6 @@ exports.analyzeTransaction = async (req, res) => {
         remaining,
         wouldExceed: (spentToday + amount) > user.dailyTransactionLimit
       };
-      
-      console.log('💰 Daily Limit Check:', {
-        limit: dailyLimitInfo.limit,
-        spentToday: dailyLimitInfo.spentToday,
-        newTransaction: amount,
-        remaining: dailyLimitInfo.remaining,
-        wouldExceed: dailyLimitInfo.wouldExceed
-      });
     }
 
     // Step 1: Get user's transaction history
@@ -97,7 +89,7 @@ exports.analyzeTransaction = async (req, res) => {
 
     console.log(`📋 Lists loaded: ${blacklist.length} blacklist, ${whitelist.length} whitelist entries`);
 
-    // Step 3: Calculate risk score using RiskScoringEngine
+    // Step 3: Calculate risk score using RiskScoringEngine (Layer 1 - Rule-Based)
     const riskAnalysis = await RiskScoringEngine.calculateRiskScore(
       {
         amount,
@@ -120,8 +112,61 @@ exports.analyzeTransaction = async (req, res) => {
       decision: riskAnalysis.decision
     });
 
+    // ===== START: ML Layer Integration (Layers 2-3: XGBoost + Autoencoder + LSTM) =====
+    let mlAnalysis = null;
+    try {
+      const transactionData = {
+        amount,
+        payeeUpiId: finalRecipientVPA,
+        recipientVPA: finalRecipientVPA,
+        deviceId: finalDeviceId,
+        location,
+        timestamp: timestamp || new Date(),
+        isNewPayee: !userHistory.knownPayees?.includes(finalRecipientVPA),
+        isNewDevice: !userHistory.knownDevices?.includes(finalDeviceId),
+        hour: new Date().getHours(),
+        dayOfWeek: new Date().getDay(),
+        velocityCount: userHistory.transactions?.filter(t => 
+          new Date(t.createdAt) > new Date(Date.now() - 30*60*1000)
+        ).length || 0
+      };
+      
+      const mlUserHistory = {
+        avgAmount: userHistory.averageAmount || amount,
+        stdAmount: userHistory.maxAmount * 0.5 || amount * 0.5,
+        typicalHours: [],
+        knownPayees: userHistory.knownPayees?.length || 0,
+        knownDevices: userHistory.knownDevices?.length || 0,
+        transactionCount: userHistory.count || 0
+      };
+      
+      // Call ML service for hybrid scoring (XGBoost + Autoencoder + LSTM)
+      mlAnalysis = await MLIntegrationService.getHybridScore(transactionData, mlUserHistory);
+      
+      console.log('[AnalysisController] ML Analysis result:', mlAnalysis);
+      
+    } catch (mlError) {
+      console.error('[AnalysisController] ML Analysis Error:', mlError);
+    }
+    // ===== END: ML Layer Integration =====
+
     // Step 4: Make decision using DecisionEngine (with daily limit info)
-    const decision = DecisionEngine.makeDecision(riskAnalysis, { dailyLimitInfo });
+    let decision = DecisionEngine.makeDecision(riskAnalysis, { dailyLimitInfo });
+
+    // Override with ML-based decision if ML is available and not fallback
+    if (mlAnalysis && !mlAnalysis.is_fallback) {
+      const mlFinalScore = mlAnalysis.final_score || 0;
+      const mlRiskLevel = mlAnalysis.risk_level || (mlFinalScore >= 80 ? 'CRITICAL' : mlFinalScore >= 60 ? 'HIGH' : mlFinalScore >= 40 ? 'MEDIUM' : 'LOW');
+      
+      // Override risk score and level with ML-enhanced values
+      riskAnalysis.totalScore = mlFinalScore;
+      riskAnalysis.riskLevel = mlRiskLevel;
+      
+      // Re-make decision with ML score
+      decision = DecisionEngine.makeDecision(riskAnalysis, { dailyLimitInfo });
+      
+      console.log('[AnalysisController] Using ML hybrid score:', mlFinalScore, 'Decision:', decision.action);
+    }
 
     console.log('🎯 Decision Made:', decision.action);
 
@@ -148,21 +193,73 @@ exports.analyzeTransaction = async (req, res) => {
     await transaction.save();
     console.log('💾 Transaction Saved:', {
       transactionId: transaction._id,
-      userId: transaction.userId.toString(),
       amount: transaction.amount,
       recipientVPA: transaction.recipientVPA,
       status: transaction.status,
       decision: transaction.decision
     });
 
-    // Step 6: Send notifications based on decision
-    // Step 6: Send notifications based on decision
+    // Step 5b: Add device to user's knownDevices if new (BUG FIX)
+    const userForDevice = await User.findById(userId);
+    if (userForDevice && finalDeviceId && finalDeviceId !== 'unknown-device') {
+      if (!userForDevice.knownDevices) {
+        userForDevice.knownDevices = [];
+      }
+      if (!userForDevice.knownDevices.includes(finalDeviceId)) {
+        userForDevice.knownDevices.push(finalDeviceId);
+        // Keep list to max 20 devices
+        if (userForDevice.knownDevices.length > 20) {
+          userForDevice.knownDevices.shift();
+        }
+        await userForDevice.save();
+        console.log('📱 Device added to knownDevices:', finalDeviceId);
+      }
+    }
+
+    // Step 5c: Add location to user's typicalLocations if new (BUG FIX)
+    if (location && location.city) {
+      const userForLocation = await User.findById(userId);
+      if (userForLocation) {
+        const locationKey = `${location.city}-${location.state || 'Unknown'}`;
+        
+        if (!userForLocation.typicalLocations) {
+          userForLocation.typicalLocations = [];
+        }
+        
+        // Check if this location already exists in typicalLocations
+        const existingLocation = userForLocation.typicalLocations.find(
+          loc => loc.location && loc.location.includes(location.city)
+        );
+        
+        if (!existingLocation) {
+          // Add new location with frequency count
+          userForLocation.typicalLocations.push({
+            location: locationKey,
+            frequency: 1,
+            lastSeen: new Date()
+          });
+        } else {
+          // Increment frequency
+          existingLocation.frequency = (existingLocation.frequency || 0) + 1;
+          existingLocation.lastSeen = new Date();
+        }
+        
+        // Keep only top 10 most frequent locations
+        if (userForLocation.typicalLocations.length > 10) {
+          userForLocation.typicalLocations.sort((a, b) => (b.frequency || 0) - (a.frequency || 0));
+          userForLocation.typicalLocations = userForLocation.typicalLocations.slice(0, 10);
+        }
+        
+        await userForLocation.save();
+        console.log('📍 Location added to typicalLocations:', locationKey);
+      }
+    }
+
     // Step 6: Send notifications based on decision
     if (['BLOCK', 'DELAY', 'WARN'].includes(decision.action)) {
       const user = await User.findById(userId);
       
       if (user) {
-        // --- PART A: NOTIFY THE CURRENT USER ---
         const phone = user.phoneNumber || (user.profile && user.profile.phoneNumber);
         let isCircleThreat = false;
         
@@ -173,19 +270,16 @@ exports.analyzeTransaction = async (req, res) => {
         }
 
         if (isCircleThreat && phone) {
-          console.log('🛡️ Circle Threat Detected! Finding exactly who reported it...');
+          console.log('🛡️ Circle Threat Detected!');
           
-          let reporterName = "A trusted circle member"; // Default fallback
+          let reporterName = "A trusted circle member";
 
-          // EXACT NAME LOOKUP LOGIC:
           if (user.circleFraudReports && user.circleFraudReports.length > 0) {
-            // Find the exact report that matches the scammer's UPI ID
             const specificReport = user.circleFraudReports.find(
               report => report.payeeUpiId === finalRecipientVPA
             );
 
             if (specificReport && specificReport.reportedBy) {
-              // Look up the friend's actual name using their ID
               const friend = await User.findById(specificReport.reportedBy).select('username');
               if (friend && friend.username) {
                 reporterName = friend.username; 
@@ -193,7 +287,6 @@ exports.analyzeTransaction = async (req, res) => {
             }
           }
 
-          // Send the highly personalized SMS
           await NotificationService.sendSMS(
             phone,
             `🛡️ SURAKSHAPAY ALERT: ${reporterName} has reported ${finalRecipientName || finalRecipientVPA} as fraud. We blocked this transaction for your safety.`
@@ -206,7 +299,7 @@ exports.analyzeTransaction = async (req, res) => {
           });
         }
 
-        // --- PART B: FAN OUT ALERT TO THEIR CIRCLE ---
+        // Fan out alert to circle
         if (decision.action === 'BLOCK') {
           console.log(`📣 High Risk! Auto-warning circle members about ${finalRecipientVPA}`);
           
@@ -248,7 +341,7 @@ exports.analyzeTransaction = async (req, res) => {
       }
     }
 
-    // Step 7: Return comprehensive response
+    // Step 7: Return comprehensive response WITH ML scores
     res.status(200).json({
       success: true,
       data: {
@@ -269,10 +362,20 @@ exports.analyzeTransaction = async (req, res) => {
         metadata: decision.metadata,
         riskFactors: riskAnalysis.riskFactors,
         detailedReasons: riskAnalysis.detailedReasons,
-        breakdown: riskAnalysis.breakdown,
-        analysis: riskAnalysis.analysis, // Include detailed analysis data
-        dailyLimitInfo: dailyLimitInfo, // Include daily limit info for frontend
-        timestamp: decision.timestamp
+        breakdown: riskAnalysis.analysis,
+        analysis: riskAnalysis.analysis,
+        dailyLimitInfo: dailyLimitInfo,
+        timestamp: decision.timestamp,
+        // Include ML scores for frontend display
+        mlAnalysis: mlAnalysis ? {
+          xgboostScore: mlAnalysis.xgboost_score,
+          autoencoderScore: mlAnalysis.autoencoder_score,
+          lstmScore: mlAnalysis.lstm_score,
+          deepScore: mlAnalysis.deep_score,
+          finalScore: mlAnalysis.final_score,
+          isFallback: mlAnalysis.is_fallback,
+          explanation: mlAnalysis.explanation
+        } : null
       }
     });
 
@@ -294,14 +397,14 @@ async function getUserTransactionHistory(userId) {
     const transactions = await Transaction.find({
       userId,
       status: 'completed',
-      createdAt: { $gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) } // Last 90 days
-    }).sort({ createdAt: -1 }).lean(); // Use .lean() for faster, plain JS objects
+      createdAt: { $gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) }
+    }).sort({ createdAt: -1 }).lean();
 
     if (transactions.length === 0) {
       return {
         transactions: [],
         count: 0,
-        averageAmount: 0, // Default to 0 if no history
+        averageAmount: 0,
         maxAmount: 0,
         commonLocation: null,
         knownPayees: [],
@@ -313,15 +416,12 @@ async function getUserTransactionHistory(userId) {
     const averageAmount = amounts.reduce((a, b) => a + b, 0) / amounts.length;
     const maxAmount = Math.max(...amounts);
     
-    // FIX: Include BOTH payeeUpiId AND recipientVPA as known payees to ensure consistency
-    // Some transactions might use payeeUpiId, others might use recipientVPA
     const payeeUpiIds = transactions.map(t => t.payeeUpiId).filter(Boolean);
     const recipientVPAs = transactions.map(t => t.recipientVPA).filter(Boolean);
     const knownPayees = [...new Set([...payeeUpiIds, ...recipientVPAs])];
     
     const knownDevices = [...new Set(transactions.map(t => t.deviceId).filter(Boolean))];
 
-    // Find most common location
     const locationCounts = {};
     transactions.forEach(t => {
       if (t.location?.city) {
@@ -334,7 +434,7 @@ async function getUserTransactionHistory(userId) {
       : null;
 
     return {
-      transactions, // Return the raw transactions
+      transactions,
       count: transactions.length,
       averageAmount: Math.round(averageAmount),
       maxAmount,
@@ -399,7 +499,6 @@ exports.updateThresholds = async (req, res) => {
 
 /**
  * Delay a transaction by specified minutes (user-initiated)
- * Body: { transactionId, delayMinutes }
  */
 exports.delayTransaction = async (req, res) => {
   try {
@@ -410,7 +509,6 @@ exports.delayTransaction = async (req, res) => {
       return res.status(400).json({ success: false, message: 'transactionId is required' });
     }
 
-    // Find transaction by _id or custom transactionId
     const query = { userId };
     if (mongoose.Types.ObjectId.isValid(transactionId)) {
       query._id = new mongoose.Types.ObjectId(transactionId);
@@ -438,7 +536,6 @@ exports.delayTransaction = async (req, res) => {
 
     await tx.save();
 
-    // Notify user
     const user = await User.findById(userId);
     if (user) {
       const message = DecisionEngine.getActionDescription('DELAY', { delayMinutes: Math.round(delaySeconds / 60) });
@@ -468,7 +565,6 @@ exports.delayTransaction = async (req, res) => {
 
 /**
  * Block a transaction immediately (user-initiated)
- * Body: { transactionId, reason }
  */
 exports.blockTransaction = async (req, res) => {
   try {
@@ -503,7 +599,6 @@ exports.blockTransaction = async (req, res) => {
 
     await tx.save();
 
-    // Notify user
     const user = await User.findById(userId);
     if (user) {
       const message = DecisionEngine.getActionDescription('BLOCK', { permanent: false });
@@ -533,7 +628,6 @@ exports.blockTransaction = async (req, res) => {
 
 /**
  * Get fraud forecast for user
- * GET /api/analysis/forecast
  */
 exports.getFraudForecast = async (req, res) => {
   try {

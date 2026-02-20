@@ -1,5 +1,30 @@
+const axios = require('axios');
 const Transaction = require('../models/Transaction');
 const UserFeedback = require('../models/UserFeedback');
+
+const ML_API_URL = 'http://localhost:5001'; // Assuming ML API runs on port 5001
+
+/**
+ * Get ML-based fraud score from the ML API.
+ * @param {Object} features - Transaction features
+ * @param {Object} user_history - User history
+ * @param {Array} sequence - Transaction sequence
+ * @returns {Promise<number>} - The final_score from the ML API
+ */
+const getMLScore = async (features, user_history, sequence) => {
+  try {
+    const response = await axios.post(`${ML_API_URL}/api/predict/hybrid`, {
+      features,
+      user_history,
+      sequence
+    });
+    return response.data.final_score || 0;
+  } catch (error) {
+    console.error('Error getting ML score:', error.message);
+    // Fallback to a default score or simple rule-based score
+    return 30;
+  }
+};
 
 /**
  * Fraud Forecasting Service
@@ -44,32 +69,19 @@ class FraudForecastService {
         timestamp: { $gte: thirtyDaysAgo }
       }).sort({ timestamp: -1 });
 
-      // Get user's feedback history
-      const recentFeedback = await UserFeedback.find({
-        userId,
-        timestamp: { $gte: thirtyDaysAgo }
-      });
+      // Prepare data for ML API
+      const features = this._extractFeatures(recentTransactions);
+      const user_history = {}; // This can be enriched with more user data
+      const sequence = recentTransactions.map(tx => ({
+        amount: tx.amount,
+        timestamp: tx.timestamp
+      }));
 
-      // Calculate individual risk factors
-      const velocityScore = this._calculateVelocityScore(recentTransactions);
-      const amountAnomalyScore = this._calculateAmountAnomalyScore(recentTransactions);
-      const timeAnomalyScore = this._calculateTimeAnomalyScore(recentTransactions);
-      const newPayeeScore = this._calculateNewPayeeScore(recentTransactions);
-      const weekendRiskScore = this._calculateWeekendRisk();
-      const fraudReportScore = this._calculateFraudReportScore(recentFeedback);
+      // Get forecast score from ML API
+      let forecastScore = await getMLScore(features, user_history, sequence);
 
-      // Calculate base forecast score
-      let forecastScore = (
-        velocityScore * this.forecastWeights.transactionVelocity +
-        amountAnomalyScore * this.forecastWeights.amountAnomaly +
-        timeAnomalyScore * this.forecastWeights.timePatternAnomaly +
-        newPayeeScore * this.forecastWeights.newPayeeRatio +
-        weekendRiskScore * this.forecastWeights.weekendFactor +
-        fraudReportScore * this.forecastWeights.recentFraudReports
-      );
-
-      // Apply seasonal/temporal multipliers
-      forecastScore = this._applyTemporalMultipliers(forecastScore);
+      // Apply seasonal/temporal multipliers (can be removed if ML model handles this)
+      // forecastScore = this._applyTemporalMultipliers(forecastScore);
 
       // Cap at 100
       forecastScore = Math.min(Math.round(forecastScore), 100);
@@ -88,14 +100,7 @@ class FraudForecastService {
           message,
           tips,
           dailyForecast,
-          contributingFactors: {
-            transactionVelocity: { score: Math.round(velocityScore * 100) / 100, weight: this.forecastWeights.transactionVelocity },
-            amountAnomaly: { score: Math.round(amountAnomalyScore * 100) / 100, weight: this.forecastWeights.amountAnomaly },
-            timePatternAnomaly: { score: Math.round(timeAnomalyScore * 100) / 100, weight: this.forecastWeights.timePatternAnomaly },
-            newPayeeRatio: { score: Math.round(newPayeeScore * 100) / 100, weight: this.forecastWeights.newPayeeRatio },
-            weekendFactor: { score: Math.round(weekendRiskScore * 100) / 100, weight: this.forecastWeights.weekendFactor },
-            recentFraudReports: { score: Math.round(fraudReportScore * 100) / 100, weight: this.forecastWeights.recentFraudReports }
-          },
+          contributingFactors: features, // Use extracted features
           generatedAt: new Date().toISOString(),
           validUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
         }
@@ -112,139 +117,49 @@ class FraudForecastService {
   }
 
   /**
-   * Calculate transaction velocity score
-   * Higher velocity = higher risk
+   * Extract features from transactions for the ML model.
+   * @param {Array} transactions
+   * @returns {Object}
    */
-  _calculateVelocityScore(transactions) {
-    if (transactions.length === 0) return 30; // Base risk for new users
+  _extractFeatures(transactions) {
+    if (transactions.length === 0) {
+      return {
+        high_amount: false,
+        very_high_amount: false,
+        amount_zscore: 0,
+        is_night: false,
+        time_deviation: 0,
+        is_new_payee: false,
+        is_new_device: false,
+        velocity_count: 0,
+        is_weekend: false,
+        is_festival: false
+      };
+    }
 
-    // Check for recent burst (last 24 hours)
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recentBurst = transactions.filter(tx => new Date(tx.timestamp) >= oneDayAgo).length;
+    const lastTx = transactions[0];
+    const txDate = new Date(lastTx.timestamp);
+    const dayOfWeek = txDate.getDay();
+    const month = txDate.getMonth();
     
-    // Check for weekly burst (last 7 days)
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const weeklyCount = transactions.filter(tx => new Date(tx.timestamp) >= sevenDaysAgo).length;
-
-    // High-amount transactions (above 10,000)
-    const highAmountCount = transactions.filter(tx => tx.amount > 10000).length;
-    const highAmountRatio = highAmountCount / transactions.length;
-
-    // Burst activity scoring
-    if (recentBurst >= 5) return 90; // 5+ in last 24 hours
-    if (recentBurst >= 3) return 75; // 3-4 in last 24 hours
-    if (weeklyCount >= 10) return 70; // 10+ in last week
-    if (weeklyCount >= 7) return 60;  // 7-9 in last week
-    
-    // High amount ratio scoring
-    if (highAmountRatio > 0.7) return 65; // 70% are high amounts
-    if (highAmountRatio > 0.5) return 55; // 50% are high amounts
-    if (highAmountRatio > 0.3) return 45; // 30% are high amounts
-
-    // Default based on total count
-    if (transactions.length > 20) return 50;
-    if (transactions.length > 10) return 40;
-    return 30;
-  }
-
-  /**
-   * Calculate amount anomaly score
-   * Unusual transaction amounts = higher risk
-   */
-  _calculateAmountAnomalyScore(transactions) {
-    if (transactions.length < 2) return 30;
-
     const amounts = transactions.map(tx => tx.amount);
     const avgAmount = amounts.reduce((a, b) => a + b, 0) / amounts.length;
-    const maxAmount = Math.max(...amounts);
-    
-    // Check for sudden spikes
-    const recentTransactions = transactions.slice(0, 5); // Last 5 transactions
-    const recentAvg = recentTransactions.reduce((sum, tx) => sum + tx.amount, 0) / recentTransactions.length;
-    
-    // If recent average is 3x+ higher than overall average = anomaly
-    const spikeRatio = avgAmount > 0 ? recentAvg / avgAmount : 1;
-    
-    // Check for very high amounts (above 50k)
-    const veryHighAmounts = transactions.filter(tx => tx.amount > 50000).length;
-    const veryHighRatio = veryHighAmounts / transactions.length;
+    const stdDev = Math.sqrt(amounts.map(x => Math.pow(x - avgAmount, 2)).reduce((a, b) => a + b) / amounts.length);
 
-    // Score based on anomalies
-    if (spikeRatio > 5 || veryHighRatio > 0.5) return 85; // Major spike
-    if (spikeRatio > 3 || veryHighRatio > 0.3) return 70; // Significant spike
-    if (spikeRatio > 2 || veryHighRatio > 0.2) return 55; // Moderate spike
-    if (maxAmount > 100000) return 60; // Single very high transaction
-    if (maxAmount > 50000) return 45;
-    
-    return 25;
-  }
+    const hour = txDate.getHours();
 
-  /**
-   * Calculate time pattern anomaly score
-   * Unusual transaction times = higher risk
-   */
-  _calculateTimeAnomalyScore(transactions) {
-    if (transactions.length < 5) return 40; // Not enough data
-
-    // Count late-night transactions (11 PM - 5 AM)
-    const lateNightTransactions = transactions.filter(tx => {
-      const hour = new Date(tx.timestamp).getHours();
-      return hour >= 23 || hour <= 5;
-    });
-
-    const lateNightRatio = lateNightTransactions.length / transactions.length;
-
-    if (lateNightRatio > 0.5) return 80;
-    if (lateNightRatio > 0.3) return 60;
-    if (lateNightRatio > 0.1) return 40;
-    return 20;
-  }
-
-  /**
-   * Calculate new payee ratio score
-   * More new payees = higher risk
-   */
-  _calculateNewPayeeScore(transactions) {
-    if (transactions.length === 0) return 30;
-
-    // Get unique payees
-    const uniquePayees = new Set(transactions.map(tx => tx.recipientVPA || tx.payeeUpiId));
-    const totalTransactions = transactions.length;
-
-    // Calculate ratio of transactions to unique payees
-    // Higher ratio = more repeated payees = lower risk
-    const payeeRatio = uniquePayees.size / totalTransactions;
-
-    if (payeeRatio > 0.8) return 80; // 80% are new payees
-    if (payeeRatio > 0.6) return 60;
-    if (payeeRatio > 0.4) return 40;
-    return 20;
-  }
-
-  /**
-   * Calculate weekend risk score
-   */
-  _calculateWeekendRisk() {
-    const today = new Date().getDay();
-    const daysUntilWeekend = this._getDaysUntilWeekend(today);
-    
-    // Higher risk as weekend approaches
-    if (daysUntilWeekend === 0) return 70; // It's weekend
-    if (daysUntilWeekend <= 2) return 50; // Weekend approaching
-    return 30;
-  }
-
-  /**
-   * Calculate fraud report score from user's circle/community
-   */
-  _calculateFraudReportScore(feedbackEntries) {
-    // Count confirmed fraud cases in user's recent history
-    const confirmedFrauds = feedbackEntries.filter(f => f.feedbackType === 'CONFIRM_FRAUD');
-    
-    if (confirmedFrauds.length >= 3) return 90;
-    if (confirmedFrauds.length >= 2) return 70;
-    if (confirmedFrauds.length >= 1) return 50;
-    return 20;
+    return {
+      high_amount: lastTx.amount > 10000,
+      very_high_amount: lastTx.amount > 50000,
+      amount_zscore: stdDev > 0 ? (lastTx.amount - avgAmount) / stdDev : 0,
+      is_night: hour >= 23 || hour <= 5,
+      time_deviation: 0, // Placeholder
+      is_new_payee: !transactions.slice(1).some(tx => tx.recipientVPA === lastTx.recipientVPA),
+      is_new_device: false, // Placeholder
+      velocity_count: transactions.filter(tx => new Date(tx.timestamp) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length,
+      is_weekend: this.highRiskDays.includes(dayOfWeek),
+      is_festival: this.fraudPatterns.festivalSeason.months.includes(month)
+    };
   }
 
   /**
@@ -290,11 +205,8 @@ class FraudForecastService {
       const dayOfWeek = date.getDay();
       const isWeekend = this.highRiskDays.includes(dayOfWeek);
       
-      // Weekend days have higher risk
+      // The risk is now directly from the ML model
       let dayRisk = baseScore;
-      if (isWeekend) {
-        dayRisk = Math.min(dayRisk * 1.2, 100);
-      }
 
       dailyForecast.push({
         date: date.toISOString().split('T')[0],
@@ -354,17 +266,6 @@ class FraudForecastService {
     }
 
     return { riskLevel, message, tips };
-  }
-
-  /**
-   * Get days until weekend
-   */
-  _getDaysUntilWeekend(currentDay) {
-    if (currentDay === 5) return 0; // Friday
-    if (currentDay === 6) return 0; // Saturday
-    if (currentDay === 0) return 0; // Sunday
-    if (currentDay === 4) return 1; // Thursday
-    return 5 - currentDay;
   }
 
   /**

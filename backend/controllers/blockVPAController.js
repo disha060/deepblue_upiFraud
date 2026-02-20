@@ -1,6 +1,41 @@
 const User = require('../models/User');
 const BlacklistVPA = require('../models/BlacklistVPA');
 const VPACacheService = require('../services/VPACacheService');
+const axios = require('axios');
+
+const GRAPH_API_URL = 'http://localhost:5002'; // Assuming graph API runs on port 5002
+
+/**
+ * Check if a VPA is a known mule account.
+ * @param {string} vpa
+ * @returns {Promise<boolean>}
+ */
+const isMuleAccount = async (vpa) => {
+  try {
+    const response = await axios.get(`${GRAPH_API_URL}/graph/mule-accounts`);
+    const mules = response.data.mules || [];
+    return mules.some(mule => mule.vpa_id === vpa);
+  } catch (error) {
+    console.error('Error checking for mule account:', error.message);
+    return false;
+  }
+};
+
+/**
+ * Check if a VPA is part of a fraud ring.
+ * @param {string} vpa
+ * @returns {Promise<boolean>}
+ */
+const isInFraudRing = async (vpa) => {
+  try {
+    const response = await axios.get(`${GRAPH_API_URL}/graph/fraud-rings/enhanced`);
+    const rings = response.data.rings || [];
+    return rings.some(ring => ring.members.includes(vpa));
+  } catch (error) {
+    console.error('Error checking for fraud ring:', error.message);
+    return false;
+  }
+};
 
 /**
  * Block a VPA at user level
@@ -56,9 +91,15 @@ exports.blockVPA = async (req, res) => {
     console.log('Users who blocked:', usersWhoBlocked.map(u => u.username || u.email));
 
     let escalatedToGlobal = false;
+    
+    // Check for mule account and fraud ring
+    const isMule = await isMuleAccount(normalizedVPA);
+    const inRing = await isInFraudRing(normalizedVPA);
 
-    // Auto-escalate to global blacklist if 3+ users block it
-    if (blockCount >= 3) {
+    const threshold = isMule || inRing ? 1 : 3;
+
+    // Auto-escalate to global blacklist if threshold is met
+    if (blockCount >= threshold) {
       console.log(`🚨 Auto-escalating ${normalizedVPA} to global blacklist!`);
       
       // Check if already in global blacklist
@@ -74,7 +115,7 @@ exports.blockVPA = async (req, res) => {
           report_count: blockCount,
           status: 'active',
           fraud_type: 'Community Reported',
-          description: `Automatically added after ${blockCount} users blocked this VPA`
+          description: `Automatically added after ${blockCount} users blocked this VPA. Mule: ${isMule}, Ring: ${inRing}`
         });
 
         await globalEntry.save();

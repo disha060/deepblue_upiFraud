@@ -1,0 +1,25 @@
+{
+  "feature_names": [
+    "amount",
+    "amount_log",
+    "amount_zscore",
+    "high_amount",
+    "very_high_amount",
+    "hour",
+    "day_of_week",
+    "is_night",
+    "is_weekend",
+    "time_deviation",
+    "is_new_payee",
+    "is_new_device",
+    "velocity_count",
+    "latitude",
+    "longitude",
+    "known_payees",
+    "known_devices",
+    "avg_amount",
+    "user_transaction_count"
+  ],
+  "model_type": "xgboost",
+  "version": "1.0"
+}

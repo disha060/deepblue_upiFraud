@@ -394,6 +394,8 @@
     "changePassword": "Change Password",
     "phoneNumber": "Phone Number",
     "emailAddress": "Email Address",
+    "upiId": "UPI ID",
+    "upiIdHelp": "Your UPI ID (e.g., name@bank) that others can use to send you payments",
     "memberSince": "Member Since",
     "updateProfile": "Update Profile",
     "updateSuccess": "Profile updated successfully",

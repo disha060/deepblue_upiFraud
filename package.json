@@ -12,6 +12,7 @@
     "@tailwindcss/postcss": "^4.1.18",
     "@vitejs/plugin-react": "^5.1.2",
     "autoprefixer": "^10.4.23",
+    "i18next": "^25.8.11",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.18",
     "vite": "^7.2.4"
@@ -22,7 +23,6 @@
     "chart.js": "^4.5.1",
     "firebase": "^12.8.0",
     "firebase-admin": "^13.6.0",
-    "i18next": "^25.8.11",
     "i18next-browser-languagedetector": "^8.2.1",
     "lucide-react": "^0.562.0",
     "plotly.js": "^3.3.1",

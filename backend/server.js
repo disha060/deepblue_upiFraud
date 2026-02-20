@@ -17,6 +17,9 @@ const blacklistRoutes = require('./routes/blacklistRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const circleRoutes = require('./routes/circleRoutes');
 const blockVpaRoutes = require('./routes/blockVpaRoutes');
+const graphRoutes = require('./routes/graphRoutes');
+const businessRoutes = require('./routes/businessRoutes');
+const paymentRequestRoutes = require('./routes/paymentRequestRoutes');
 const errorHandler = require('./middleware/errorHandler');
 
 // Import Redis connection
@@ -33,17 +36,15 @@ const limiter = rateLimit({
 app.use(limiter);
 
 // CORS middleware
-const allowedOrigins = ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175'];
+const allowedOrigins = [
+  'http://localhost:5173', 
+  'http://localhost:5174', 
+  'http://localhost:5175',
+  'http://localhost:5500',
+  'http://127.0.0.1:5500'
+];
 app.use(cors({
-  origin: function(origin, callback) {
-    // Allow requests with no origin (like mobile apps, curl requests)
-    if (!origin) return callback(null, true);
-    if (allowedOrigins.indexOf(origin) !== -1) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
+  origin: true,
   credentials: true
 }));
 
@@ -59,6 +60,7 @@ app.use('/api/analysis', analysisRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/lists', blacklistRoutes);
 app.use('/api/circle', circleRoutes);
+app.use('/api', graphRoutes);
 
 
 // New blacklist API routes (NPCI-like)
@@ -69,6 +71,12 @@ app.use('/api/feedback', feedbackRoutes);
 
 // Block VPA routes (user-level blocking with auto-escalation)
 app.use('/api/block-vpa', blockVpaRoutes);
+
+// Business verification routes
+app.use('/api/business', businessRoutes);
+
+// Payment request routes
+app.use('/api/payment-requests', paymentRequestRoutes);
 
 // Health check route
 app.get('/', (req, res) => {

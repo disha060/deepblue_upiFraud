@@ -22,9 +22,9 @@ export default function FraudHeatmap({ selectedDateRange }) {
 
         // Build query parameters based on filters
         const daysMap = {
-          "Last 7 days": 7,
-          "Last 30 days": 30,
-          "Last 90 days": 90
+          "last7Days": 7,
+          "last30Days": 30,
+          "last90Days": 90
         };
 
         const days = daysMap[selectedDateRange] || 30;
